@@ -232,25 +232,28 @@ const ctrls = [];
 function makeHand(){
   const h = new THREE.Group();
   // Handfläche: abgerundeter Block aus einer gestreckten Kugel, Handrücken leicht gewölbt
-  const palm = new THREE.Mesh(new THREE.SphereGeometry(0.05, 20, 16), skin);
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(0.05, 32, 24), skin);
   palm.scale.set(1.0, 0.55, 1.15); palm.castShadow = true; h.add(palm);
   // Handgelenk: kurzer runder Stumpf Richtung Unterarm
-  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.034,0.06,14), skin);
-  wrist.rotation.x = Math.PI/2; wrist.position.z = 0.07; wrist.castShadow = true; h.add(wrist);
+  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.036,0.09,24), skin);
+  wrist.rotation.x = Math.PI/2; wrist.position.z = 0.085; wrist.castShadow = true; h.add(wrist);
+  // Gelenkkugel am Handgelenk, damit Hand und Unterarm ohne Spalt ineinander übergehen
+  const wristBall = new THREE.Mesh(new THREE.SphereGeometry(0.036, 20, 16), skin); wristBall.position.z = 0.125; h.add(wristBall);
+  h.userData.wristPoint = new THREE.Vector3(0, 0, 0.125);
 
   // Finger: drei Glieder mit runden Gelenkkugeln, die direkt an der Handfläche sitzen
   const lens = [0.032, 0.026, 0.022];
   function makeFinger(x, z, scale, rad){
     const root = new THREE.Group(); root.position.set(x, 0.004, z);
-    root.add(new THREE.Mesh(new THREE.SphereGeometry(rad*1.15, 12, 10), skin)); // Grundgelenk
+    root.add(new THREE.Mesh(new THREE.SphereGeometry(rad*1.15, 16, 12), skin)); // Grundgelenk
     const joints = [];
     let parent = root;
     for (let s=0; s<3; s++){
       const L = lens[s]*scale, r = rad*(1 - s*0.12);
       const j = new THREE.Group(); j.position.z = s === 0 ? 0 : -lens[s-1]*scale; // Gelenk am Ende des letzten Glieds
-      const seg = new THREE.Mesh(new THREE.CapsuleGeometry(r, L, 4, 8), skin);
+      const seg = new THREE.Mesh(new THREE.CapsuleGeometry(r, L, 8, 16), skin);
       seg.rotation.x = Math.PI/2; seg.position.z = -L/2; seg.castShadow = true; j.add(seg);
-      const knuckle = new THREE.Mesh(new THREE.SphereGeometry(r*1.05, 10, 8), skin); knuckle.position.z = -L; j.add(knuckle);
+      const knuckle = new THREE.Mesh(new THREE.SphereGeometry(r*1.05, 14, 10), skin); knuckle.position.z = -L; j.add(knuckle);
       parent.add(j); joints.push(j); parent = j;
     }
     return {root, joints};
@@ -287,14 +290,19 @@ function setHandCurl(h, k){ // 0 = offen, 1 = Faust
 for (let i = 0; i < 2; i++){
   const c = renderer.xr.getController(i);
   rig.add(c);
-  const hand = makeHand(); hand.rotation.x = -0.3; c.add(hand);
+  const hand = makeHand();
+  // Ausrichtung: Controller-Griff liegt in der Hand, Finger zeigen nach vorn (minus Z), Handrücken nach oben, Daumen zur Mitte
+  hand.rotation.set(-0.35, 0, 0); hand.position.set(0, -0.02, 0.05); c.add(hand);
   const club = new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.045,0.55,10), new THREE.MeshStandardMaterial({color:0xb08850, roughness:0.6}));
   club.castShadow = true; club.rotation.x = Math.PI/2; club.position.z = -0.28; club.visible = false; c.add(club);
   const ray = new THREE.Mesh(new THREE.CylinderGeometry(0.002,0.002,4), new THREE.MeshBasicMaterial({color:0x66ccff}));
   ray.rotation.x = Math.PI/2; ray.position.z = -2; ray.visible = false; c.add(ray);
-  const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.045,1,4,8), shirtMat); upper.castShadow = true; scene.add(upper);
-  const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.04,1,4,8), shirtMat); lower.castShadow = true; scene.add(lower);
-  const o = {obj:c, hand, club, ray, upper, lower, prev:new THREE.Vector3(), vel:0, velVec:new THREE.Vector3(), grab:null, down:false, src:null, side:null, cooldown:0, grabAnim:0};
+  // Arme: Oberarm, Unterarm, dazu Schulter- und Ellbogenkugel, damit nichts aufklafft
+  const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.045,1,10,20), shirtMat); upper.castShadow = true; scene.add(upper);
+  const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.038,1,10,20), skin); lower.castShadow = true; scene.add(lower);
+  const shoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.058,20,16), shirtMat); shoulderBall.castShadow = true; scene.add(shoulderBall);
+  const elbowBall = new THREE.Mesh(new THREE.SphereGeometry(0.047,18,14), skin); elbowBall.castShadow = true; scene.add(elbowBall);
+  const o = {obj:c, hand, club, ray, upper, lower, shoulderBall, elbowBall, prev:new THREE.Vector3(), vel:0, velVec:new THREE.Vector3(), grab:null, down:false, src:null, side:null, cooldown:0, grabAnim:0};
   c.addEventListener('connected', e=>{ o.src = e.data; o.side = e.data.handedness; });
   c.addEventListener('selectstart', ()=>{ o.down = true; if (typeof tryGrabProp === 'function' && state.phase === 'night') tryGrabProp(o); });
   c.addEventListener('selectend', ()=>{ o.down = false; if (typeof releaseGrab === 'function') releaseGrab(o); });
@@ -344,11 +352,21 @@ function updateBody(dt){
   placeLimb(myLegL, hipL, footL); placeLimb(myLegR, hipR, footR);
 
   ctrls.forEach(o=>{
-    const hand = o.obj.getWorldPosition(tmpA).clone();
+    // Unterarm endet exakt am Handgelenk der Hand, nicht am Controller-Mittelpunkt
+    const wrist = o.hand.localToWorld(o.hand.userData.wristPoint.clone());
     const sh = (o.side === 'left') ? shoulderL : shoulderR;
-    const mid = sh.clone().add(hand).multiplyScalar(0.5);
-    mid.y -= 0.12; mid.addScaledVector(right, (o.side==='left'?-1:1)*0.08);
-    placeLimb(o.upper, sh, mid); placeLimb(o.lower, mid, hand);
+    // Ellbogen per einfacher Zwei-Knochen-Berechnung: Oberarm und Unterarm haben feste Längen
+    const L1 = 0.30, L2 = 0.28;
+    const toW = wrist.clone().sub(sh); let d = Math.min(toW.length(), L1+L2-0.001); toW.normalize();
+    const a = (L1*L1 - L2*L2 + d*d) / (2*d), hgt = Math.sqrt(Math.max(0, L1*L1 - a*a));
+    // Ellbogen weicht nach unten und leicht nach außen aus
+    const side = new THREE.Vector3().crossVectors(toW, new THREE.Vector3(0,1,0)).normalize();
+    let bend = new THREE.Vector3().crossVectors(side, toW).normalize();
+    if (bend.y > 0) bend.negate();
+    bend.addScaledVector(right, (o.side==='left'?-1:1)*0.35).normalize();
+    const el = sh.clone().addScaledVector(toW, a).addScaledVector(bend, hgt);
+    placeLimb(o.upper, sh, el); placeLimb(o.lower, el, wrist);
+    o.shoulderBall.position.copy(sh); o.elbowBall.position.copy(el);
   });
 }
 
@@ -485,7 +503,9 @@ function mat(color){ return new THREE.MeshStandardMaterial({color, roughness:0.8
 function limb(parent, len, rad, material, x, y, z){
   // Gelenk-Gruppe, Glied hängt nach unten
   const j = new THREE.Group(); j.position.set(x,y,z);
-  const m = new THREE.Mesh(new THREE.CapsuleGeometry(rad, len, 4, 8), material); m.position.y = -len/2 - rad*0.5; m.castShadow = true; j.add(m);
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(rad, len, 10, 22), material); m.position.y = -len/2 - rad*0.5; m.castShadow = true; j.add(m);
+  // Gelenkkugel am oberen Ende, damit Glieder ohne Lücke ineinander übergehen
+  const jb = new THREE.Mesh(new THREE.SphereGeometry(rad*1.02, 18, 14), material); jb.castShadow = true; j.add(jb);
   parent.add(j); return j;
 }
 
@@ -499,23 +519,23 @@ function makeGuest(){
   const hipsG = new THREE.Group(); hipsG.position.y = 0.95; g.add(hipsG);
   const chest = new THREE.Group(); chest.position.y = 0.0; hipsG.add(chest);
   // Oberkörper: Brustkorb breiter als Taille, Schulterpartie, Bauch, Hemdkragen, Gürtel
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2*bulk,0.3,6,14), shirt); body.position.y = 0.32; body.scale.set(1.15,1.0,0.85); body.castShadow = true; chest.add(body);
-  const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(0.075*bulk,0.4*bulk,4,10), shirt); shoulders.rotation.z = Math.PI/2; shoulders.position.set(0,0.55,0); shoulders.castShadow = true; chest.add(shoulders);
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.19*bulk,14,10), shirt); belly.scale.set(1.0,0.8,0.9); belly.position.set(0,0.08,0.02); chest.add(belly);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2*bulk,0.3,12,32), shirt); body.position.y = 0.32; body.scale.set(1.15,1.0,0.85); body.castShadow = true; chest.add(body);
+  const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(0.075*bulk,0.4*bulk,8,20), shirt); shoulders.rotation.z = Math.PI/2; shoulders.position.set(0,0.55,0); shoulders.castShadow = true; chest.add(shoulders);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.19*bulk,28,20), shirt); belly.scale.set(1.0,0.8,0.9); belly.position.set(0,0.08,0.02); chest.add(belly);
   const collar = new THREE.Mesh(new THREE.TorusGeometry(0.075,0.02,8,16), shirt); collar.rotation.x = Math.PI/2; collar.position.set(0,0.67,0); chest.add(collar);
   const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.19*bulk,0.19*bulk,0.04,16), new THREE.MeshStandardMaterial({color:0x1a1008, roughness:0.6})); belt.position.set(0,-0.04,0); chest.add(belt);
   const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.04,0.03,0.01), new THREE.MeshStandardMaterial({color:0xc0a040, metalness:0.8, roughness:0.3})); buckle.position.set(0,-0.04,0.19*bulk); chest.add(buckle);
   const headG = new THREE.Group(); headG.position.y = 0.88; chest.add(headG);
   // Kopfform: Schädel aus einer Kugel, Kiefer und Kinn als eigene Form, Brauenwulst, Wangen, Ohren, Hals
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16,20,16), tone); head.scale.set(0.95,1.08,1.0); head.position.y = 0.02; head.castShadow = true; headG.add(head);
-  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.17,0.09,0.17), tone); jaw.position.set(0,-0.1,0.02); jaw.castShadow = true; headG.add(jaw);
-  const chin = new THREE.Mesh(new THREE.SphereGeometry(0.045,12,10), tone); chin.scale.set(1.2,0.8,1.0); chin.position.set(0,-0.145,0.07); headG.add(chin);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16,40,30), tone); head.scale.set(0.95,1.08,1.0); head.position.y = 0.02; head.castShadow = true; headG.add(head);
+  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.095,28,20), tone); jaw.scale.set(1.05,0.75,1.0); jaw.position.set(0,-0.1,0.02); jaw.castShadow = true; headG.add(jaw);
+  const chin = new THREE.Mesh(new THREE.SphereGeometry(0.045,20,14), tone); chin.scale.set(1.2,0.8,1.0); chin.position.set(0,-0.145,0.07); headG.add(chin);
   const brow = new THREE.Mesh(new THREE.BoxGeometry(0.19,0.03,0.05), tone); brow.position.set(0,0.07,0.125); headG.add(brow);
   const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.04,10,8), tone); cheekL.position.set(-0.085,-0.03,0.105); headG.add(cheekL);
   const cheekR = cheekL.clone(); cheekR.position.x = 0.085; headG.add(cheekR);
   const earL = new THREE.Mesh(new THREE.SphereGeometry(0.035,10,8), tone); earL.scale.set(0.5,1.0,0.7); earL.position.set(-0.155,0.0,0.0); headG.add(earL);
   const earR = earL.clone(); earR.position.x = 0.155; headG.add(earR);
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.07,0.1,12), tone); neck.position.set(0,-0.17,-0.01); headG.add(neck);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.07,0.12,24), tone); neck.position.set(0,-0.17,-0.01); headG.add(neck);
 
   // Arme: Schulter, Ellbogen
   const shL = new THREE.Group(); shL.position.set(-0.3*bulk,0.55,0); chest.add(shL);
@@ -583,7 +603,7 @@ function makeGuest(){
     vel:new THREE.Vector3(), flyTime:0, hitCooldown:0, walkPhase:Math.random()*6,
     flinch:new THREE.Vector3(), flinchT:0, flinchZone:'body', knock:new THREE.Vector3(), radius:0.26*bulk,
     // Ragdoll-Zustand: jedes Gelenk hat Winkel und Winkelgeschwindigkeit
-    rag:null, ragT:0, wanderTarget:null, wanderT:0, pauseT:0
+    rag:null, ragT:0, wanderTarget:null, wanderT:0, pauseT:0, moveBlend:0, idleT:Math.random()*10
   };
   g.position.copy(DOOR); g.position.z += 0.4;
   barRoom.add(g); guests.push(g);
@@ -742,7 +762,6 @@ function propHitZones(p, g){ // prüft, ob die Achse des Gegenstands den Gast tr
 }
 
 // ---- Ende Block B. Block C folgt direkt dahinter. ----
-  
   // ---------- Ragdoll ----------
 function startRagdoll(g, impulse){
   const d = g.userData;
@@ -903,12 +922,23 @@ function updateGuests(dt){
       g.position.addScaledVector(d.knock, dt*3); d.knock.multiplyScalar(Math.max(0, 1-4*dt));
       pushOut(g.position, d.radius);
       if (moving) d.walkPhase += dt*7;
-      const sw = moving ? Math.sin(d.walkPhase) : 0;
-      d.hpL.rotation.x = sw*0.55; d.hpR.rotation.x = -sw*0.55;
-      d.knL.rotation.x = Math.max(0, -sw)*0.6; d.knR.rotation.x = Math.max(0, sw)*0.6;
-      d.shL.rotation.x = -sw*0.4; d.shR.rotation.x = sw*0.4;
-      d.elL.rotation.x = -0.3 - Math.max(0,sw)*0.3; d.elR.rotation.x = -0.3 - Math.max(0,-sw)*0.3;
-      g.position.y = moving ? Math.abs(Math.sin(d.walkPhase))*0.03 : 0;
+      // Gehzyklus: Beine schwingen gegengleich, Knie beugen beim Vorschwingen, Arme schwingen gegen die Beine,
+      // Becken und Oberkörper drehen leicht mit, der Körper hebt und senkt sich
+      d.idleT = (d.idleT || 0) + dt;
+      d.moveBlend += ((moving ? 1 : 0) - d.moveBlend) * Math.min(1, 6*dt);
+      const mb = d.moveBlend;
+      const sw = Math.sin(d.walkPhase), sw2 = Math.sin(d.walkPhase + Math.PI/2);
+      d.hpL.rotation.x = sw*0.6*mb;           d.hpR.rotation.x = -sw*0.6*mb;
+      d.knL.rotation.x = Math.max(0, -sw2)*0.9*mb + 0.04; d.knR.rotation.x = Math.max(0, sw2)*0.9*mb + 0.04;
+      d.shL.rotation.x = -sw*0.45*mb;         d.shR.rotation.x = sw*0.45*mb;
+      d.elL.rotation.x = -0.25 - Math.max(0, sw)*0.5*mb;  d.elR.rotation.x = -0.25 - Math.max(0, -sw)*0.5*mb;
+      d.hipsG.rotation.y = sw*0.12*mb;        d.chest.rotation.y = -sw*0.18*mb;
+      // Im Stehen: Atmen (Brust hebt sich), leichte Gewichtsverlagerung, Kopf schaut sich um
+      const breathe = Math.sin(d.idleT*1.8)*0.012;
+      d.chest.scale.set(1+breathe, 1+breathe*0.6, 1+breathe);
+      d.hipsG.rotation.z = Math.sin(d.idleT*0.7)*0.025*(1-mb);
+      d.headG.rotation.y = Math.sin(d.idleT*0.5 + d.walkPhase)*0.35*(1-mb);
+      g.position.y = Math.abs(Math.sin(d.walkPhase))*0.035*mb;
       if (d.flinchT > 0){
         d.flinchT -= dt;
         const k = Math.max(0, d.flinchT/0.4), amt = Math.sin(k*Math.PI)*0.5;
@@ -1159,3 +1189,4 @@ refreshShop();
 </script>
 </body>
 </html>
+  
