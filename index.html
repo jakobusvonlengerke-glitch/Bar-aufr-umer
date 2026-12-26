@@ -398,3 +398,254 @@ refreshShop();
 </html>
 
 // ---- Ende Block A. Direkt dahinter folgt Block B. ----
+// ---------- Waffen ----------
+const WEAPONS = [
+  {id:'w0', name:'Fäuste', dmg:14, reach:0.20, color:0xe0b090},
+  {id:'w1', name:'Baseballschläger', dmg:30, reach:0.32, color:0xb08850},
+  {id:'w2', name:'Eisenstange', dmg:55, reach:0.32, color:0x8899aa},
+  {id:'w3', name:'Riesenhammer', dmg:90, reach:0.42, color:0xcc4444}
+];
+function weapon(){ let w = WEAPONS[0]; WEAPONS.forEach(x=>{ if (state.owned[x.id]) w = x; }); return w; }
+function updateWeaponLook(){
+  const w = weapon();
+  ctrls.forEach(o=>{ o.fist.visible = (w.id === 'w0'); o.club.visible = (w.id !== 'w0'); o.club.material.color.setHex(w.color); });
+}
+
+// ---------- Gäste ----------
+const guests = [];
+const skinTones = [0xf0cba8, 0xd9a577, 0xb07a52, 0x8a5a3a];
+function makeGuest(){
+  const g = new THREE.Group();
+  const tone = new THREE.MeshStandardMaterial({color:skinTones[Math.floor(Math.random()*skinTones.length)], roughness:0.8});
+  const shirt = new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(Math.random(),0.5,0.4), roughness:0.9});
+  const pants = new THREE.MeshStandardMaterial({color:0x222233, roughness:0.9});
+  const bulk = 0.9 + Math.random()*0.4 + state.night*0.02;
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22*bulk,0.4,6,14), shirt); body.position.y = 1.15; g.add(body);
+  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.09*bulk,0.5,4,8), pants); legL.position.set(-0.11,0.4,0); g.add(legL);
+  const legR = new THREE.Mesh(new THREE.CapsuleGeometry(0.09*bulk,0.5,4,8), pants); legR.position.set(0.11,0.4,0); g.add(legR);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17,18,18), tone); head.position.y = 1.78; g.add(head);
+  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.06,0.45,4,8), shirt); armL.position.set(-0.33*bulk,1.2,0); armL.rotation.z = 0.15; g.add(armL);
+  const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.06,0.45,4,8), shirt); armR.position.set(0.33*bulk,1.2,0); armR.rotation.z = -0.15; g.add(armR);
+  const white = new THREE.MeshBasicMaterial({color:0xffffff}), black = new THREE.MeshBasicMaterial({color:0x111111});
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.035,10,10), white); eyeL.position.set(-0.065,1.81,0.14);
+  const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.035,10,10), white); eyeR.position.set(0.065,1.81,0.14);
+  const pupL = new THREE.Mesh(new THREE.SphereGeometry(0.017,8,8), black); pupL.position.set(-0.065,1.81,0.172);
+  const pupR = new THREE.Mesh(new THREE.SphereGeometry(0.017,8,8), black); pupR.position.set(0.065,1.81,0.172);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.025,0.06,8), tone); nose.position.set(0,1.76,0.17); nose.rotation.x = Math.PI/2;
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.018,0.01), black); mouth.position.set(0,1.70,0.16);
+  const browL = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.012,0.01), black); browL.position.set(-0.065,1.86,0.15); browL.rotation.z = 0.2;
+  const browR = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.012,0.01), black); browR.position.set(0.065,1.86,0.15); browR.rotation.z = -0.2;
+  g.add(eyeL,eyeR,pupL,pupR,nose,mouth,browL,browR);
+  if (Math.random() < 0.6){
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.18,16,10,0,Math.PI*2,0,Math.PI*0.5), new THREE.MeshStandardMaterial({color:[0x222222,0x6b4a2b,0xc9a24a,0x8a3a1a][Math.floor(Math.random()*4)]}));
+    hair.position.y = 1.80; g.add(hair);
+  }
+  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(0.52,0.07), new THREE.MeshBasicMaterial({color:0x331111})); barBg.position.y = 2.1; g.add(barBg);
+  const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.05), new THREE.MeshBasicMaterial({color:0x33dd33})); bar.position.set(0,2.1,0.002); g.add(bar);
+  const hp = (60 + state.night*12) * bulk;
+  g.userData = {hp, maxHp:hp, state:'walk', bar, barBg, face:{mouth,browL,browR}, parts:[body,legL,legR,head,armL,armR], vel:new THREE.Vector3(), flyTime:0, hitCooldown:0, wobble:Math.random()*6};
+  g.position.copy(DOOR);
+  scene.add(g); guests.push(g);
+}
+function hurtFace(d){
+  d.face.mouth.scale.set(0.6,3,1); d.face.browL.rotation.z = -0.4; d.face.browR.rotation.z = 0.4;
+  setTimeout(()=>{ d.face.mouth.scale.set(1,1,1); d.face.browL.rotation.z = 0.2; d.face.browR.rotation.z = -0.2; }, 250);
+}
+function releaseGrab(o){
+  if (!o.grab) return;
+  const g = o.grab; o.grab = null;
+  g.userData.state = 'thrown';
+  g.userData.vel.copy(o.throwVel).multiplyScalar(1.6);
+  g.userData.vel.y = Math.max(g.userData.vel.y, 2);
+  g.userData.flyTime = 0;
+}
+
+// ---------- Spiellogik ----------
+const EXIT_X = 3.2;
+function guestsPerNight(){ return 2 + state.night + (state.owned.crowd1?2:0) + (state.owned.crowd2?3:0) + (state.owned.crowd3?4:0); }
+function payPerGuest(){ return 10 + state.night*2 + (state.owned.pay1?8:0) + (state.owned.pay2?14:0) + (state.owned.pay3?24:0); }
+function startNight(){
+  state.phase = 'night'; state.toSpawn = guestsPerNight(); state.spawnTimer = 1; state.thrownOut = 0; state.earned = 0;
+  hideShop(); ctrls.forEach(o=>o.ray.visible = false);
+}
+function endNight(){
+  state.phase = 'shop'; state.money += state.earned; state.night++;
+  persist(); refreshShop(); showShop();
+  rig.position.set(0,0,0); rig.rotation.set(0,0,0);
+}
+function updateGuests(dt){
+  state.spawnTimer -= dt;
+  if (state.toSpawn > 0 && state.spawnTimer <= 0){ makeGuest(); state.toSpawn--; state.spawnTimer = 3.5; }
+  for (let i = guests.length-1; i >= 0; i--){
+    const g = guests[i], d = g.userData;
+    d.hitCooldown -= dt;
+    d.bar.scale.x = Math.max(0.01, d.hp/d.maxHp); d.bar.position.x = -0.25*(1-d.bar.scale.x);
+    if (d.state === 'walk'){
+      d.wobble += dt*5;
+      tmpA.set(headPos.x-g.position.x, 0, headPos.z-g.position.z);
+      const dist = tmpA.length();
+      g.rotation.y = Math.atan2(tmpA.x, tmpA.z);
+      if (dist > 1.1){ tmpA.normalize().multiplyScalar(0.7*dt); g.position.add(tmpA); g.position.y = Math.abs(Math.sin(d.wobble))*0.03; }
+      ctrls.forEach(o=>{
+        if (d.hitCooldown > 0) return;
+        const w = weapon();
+        o.obj.getWorldPosition(tmpB);
+        const center = g.position.clone(); center.y = 1.3;
+        if (tmpB.distanceTo(center) < 0.5 + w.reach && o.vel > 1.2){
+          d.hp -= o.vel * w.dmg * (state.owned.dmg1?1.3:1) * (state.owned.dmg2?1.5:1);
+          d.hitCooldown = 0.25;
+          d.parts.forEach(p=>p.material.emissive.setHex(0x661111));
+          setTimeout(()=>d.parts.forEach(p=>p.material.emissive.setHex(0)), 100);
+          hurtFace(d);
+          tmpA.set(g.position.x-headPos.x, 0, g.position.z-headPos.z).normalize().multiplyScalar(0.2); g.position.add(tmpA);
+          if (d.hp <= 0){ d.state = 'down'; g.rotation.set(-Math.PI/2, 0, 0); g.position.y = 0.25; d.bar.visible = d.barBg.visible = false; }
+        }
+      });
+    } else if (d.state === 'down'){
+      ctrls.forEach(o=>{
+        if (o.grab || !o.down) return;
+        o.obj.getWorldPosition(tmpB);
+        if (tmpB.distanceTo(g.position) < 0.9){ o.grab = g; d.state = 'held'; }
+      });
+    } else if (d.state === 'held'){
+      const o = ctrls.find(c=>c.grab === g);
+      if (o){ o.obj.getWorldPosition(g.position); g.position.y -= 0.3; }
+    } else if (d.state === 'thrown'){
+      d.vel.y -= 9.8*dt;
+      g.position.add(d.vel.clone().multiplyScalar(dt));
+      g.rotation.x += 6*dt; d.flyTime += dt;
+      if (g.position.y < 0.2 && d.flyTime > 0.2){ g.position.y = 0.2; d.vel.y = Math.abs(d.vel.y)*0.2; d.vel.x *= 0.92; d.vel.z *= 0.92; }
+      if (g.position.x > 4.6 || d.flyTime > 3){
+        const ok = g.position.x > EXIT_X && g.position.z > -4 && g.position.z < 0;
+        state.earned += ok ? payPerGuest() : Math.floor(payPerGuest()/3);
+        state.thrownOut++;
+        scene.remove(g); guests.splice(i,1);
+      }
+    }
+  }
+}
+function updateVelocities(dt){
+  ctrls.forEach(o=>{
+    o.obj.getWorldPosition(tmpA);
+    const v = tmpA.clone().sub(o.prev).divideScalar(Math.max(dt,0.001));
+    o.vel = v.length(); o.throwVel = v; o.prev.copy(tmpA);
+  });
+}
+
+// ---------- Upgrade-Baum ----------
+const TREE = [
+  {id:'w1', name:'Baseballschläger', cost:60, req:null, x:0, y:0},
+  {id:'w2', name:'Eisenstange', cost:250, req:'w1', x:0, y:1},
+  {id:'w3', name:'Riesenhammer', cost:900, req:'w2', x:0, y:2},
+  {id:'crowd1', name:'Mehr Gäste I', cost:40, req:null, x:-1.3, y:0},
+  {id:'crowd2', name:'Mehr Gäste II', cost:180, req:'crowd1', x:-1.3, y:1},
+  {id:'crowd3', name:'Mehr Gäste III', cost:700, req:'crowd2', x:-1.3, y:2},
+  {id:'pay1', name:'Trinkgeld I', cost:50, req:null, x:1.3, y:0},
+  {id:'pay2', name:'Trinkgeld II', cost:220, req:'pay1', x:1.3, y:1},
+  {id:'pay3', name:'Trinkgeld III', cost:800, req:'pay2', x:1.3, y:2},
+  {id:'dmg1', name:'Starke Arme', cost:120, req:'w1', x:0.65, y:1.5},
+  {id:'dmg2', name:'Boxer-Training', cost:500, req:'dmg1', x:0.65, y:2.5}
+];
+const treeGroup = new THREE.Group();
+treeGroup.position.set(0, 0.9, -3.2);
+scene.add(treeGroup);
+const treeLight = new THREE.PointLight(0xffcc66, 1.0, 5); treeLight.position.set(0,2.0,-2.2); scene.add(treeLight);
+const nodeMeshes = [];
+const nodeGeo = new THREE.SphereGeometry(0.17,20,20);
+function makeLabel(w,h){
+  const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512*h/w);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c), transparent:true}));
+  m.userData.canvas = c; return m;
+}
+function setLabel(m, text, color, bg){
+  const c = m.userData.canvas, g = c.getContext('2d');
+  g.clearRect(0,0,c.width,c.height);
+  g.fillStyle = bg || 'rgba(10,8,16,0.75)'; g.fillRect(0,0,c.width,c.height);
+  g.fillStyle = color; g.font = 'bold 42px sans-serif'; g.textAlign = 'center';
+  const lines = text.split('\n');
+  const y0 = c.height/2 - (lines.length-1)*26 + 14;
+  lines.forEach((l,i)=>g.fillText(l, c.width/2, y0+i*52));
+  m.material.map.needsUpdate = true;
+}
+TREE.forEach(n=>{
+  if (!n.req) return;
+  const p = TREE.find(t=>t.id === n.req);
+  const a = new THREE.Vector3(p.x,p.y,0), b = new THREE.Vector3(n.x,n.y,0);
+  const line = new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,a.distanceTo(b),6), new THREE.MeshBasicMaterial({color:0x887755}));
+  line.position.copy(a).add(b).multiplyScalar(0.5); line.lookAt(b); line.rotateX(Math.PI/2);
+  treeGroup.add(line);
+});
+TREE.forEach(n=>{
+  const mesh = new THREE.Mesh(nodeGeo, new THREE.MeshStandardMaterial({color:0x555555}));
+  mesh.position.set(n.x,n.y,0); mesh.userData.node = n;
+  const label = makeLabel(0.8,0.25); label.position.set(n.x, n.y-0.32, 0.02);
+  treeGroup.add(mesh, label);
+  nodeMeshes.push({node:n, mesh, label});
+});
+const startSign = new THREE.Mesh(new THREE.BoxGeometry(1.1,0.45,0.08), new THREE.MeshStandardMaterial({color:0x118833, emissive:0x0a5522}));
+startSign.position.set(0,-0.65,0); treeGroup.add(startSign);
+const startLabel = makeLabel(1.0,0.4); startLabel.position.set(0,-0.65,0.05); treeGroup.add(startLabel);
+const hud = makeLabel(1.4,0.5); hud.position.set(0,2.7,-2.6); scene.add(hud);
+
+function isUnlocked(n){ return !n.req || !!state.owned[n.req]; }
+function refreshShop(){
+  nodeMeshes.forEach(({node,mesh,label})=>{
+    if (state.owned[node.id]){
+      mesh.material.color.setHex(0x33cc55); mesh.material.emissive.setHex(0x116622);
+      setLabel(label, node.name+'\nGekauft', '#88ff99');
+    } else if (isUnlocked(node)){
+      const can = state.money >= node.cost;
+      mesh.material.color.setHex(can?0xffcc33:0xaa8833); mesh.material.emissive.setHex(can?0x885500:0x221100);
+      setLabel(label, node.name+'\n'+node.cost+' €', can?'#ffe28a':'#ccaa66');
+    } else {
+      mesh.material.color.setHex(0x444444); mesh.material.emissive.setHex(0x000000);
+      setLabel(label, node.name+'\nGesperrt', '#888888');
+    }
+  });
+  setLabel(startLabel, 'START\nNacht '+state.night, '#ffffff', '#118833');
+  setLabel(hud, 'Geld: '+state.money+' €\nWaffe: '+weapon().name, '#ffffff');
+}
+function hideShop(){ treeGroup.visible = false; treeLight.visible = false; }
+function showShop(){ treeGroup.visible = true; treeLight.visible = true; }
+
+const raycaster = new THREE.Raycaster();
+let shopCooldown = 0;
+function shopClick(o, now){
+  if (now < shopCooldown) return;
+  const origin = o.obj.getWorldPosition(new THREE.Vector3());
+  const dir = new THREE.Vector3(0,0,-1).applyQuaternion(o.obj.getWorldQuaternion(new THREE.Quaternion()));
+  raycaster.set(origin, dir);
+  const hit = raycaster.intersectObjects([...nodeMeshes.map(n=>n.mesh), startSign], false)[0];
+  if (!hit) return;
+  shopCooldown = now + 400;
+  if (hit.object === startSign){ startNight(); return; }
+  const n = hit.object.userData.node;
+  if (state.owned[n.id] || !isUnlocked(n) || state.money < n.cost) return;
+  state.money -= n.cost; state.owned[n.id] = true;
+  persist(); updateWeaponLook(); refreshShop();
+}
+
+// ---------- Hauptschleife ----------
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+  const dt = Math.min(clock.getDelta(), 0.05), now = performance.now();
+  updateMovement(dt);
+  updateVelocities(dt);
+  camera.getWorldPosition(headPos);
+  if (state.phase === 'shop'){
+    ctrls.forEach(o=>{ o.ray.visible = true; if (o.down) shopClick(o, now); });
+  } else {
+    updateGuests(dt);
+    setLabel(hud, 'Nacht '+state.night+'\nRaus: '+state.thrownOut+'/'+guestsPerNight()+'   +'+state.earned+' €', '#ffffff');
+    if (state.toSpawn === 0 && guests.length === 0) endNight();
+  }
+  updateBody();
+  renderer.render(scene, camera);
+});
+addEventListener('resize', ()=>{ camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+updateWeaponLook();
+refreshShop();
+</script>
+</body>
+</html>
+
