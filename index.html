@@ -59,7 +59,7 @@ function woodTexture(base, grain, w, h){
     for (let x=0;x<=c.width;x+=32) g.lineTo(x, y + Math.sin(x*0.03+i)*3 + (Math.random()-0.5)*2);
     g.stroke();
   }
-  for (let i=0;i<4;i++){
+  for (let i=0;i<4;i++){ // Astlöcher
     g.globalAlpha = 0.25; g.fillStyle = grain; g.beginPath();
     g.ellipse(Math.random()*c.width, Math.random()*c.height, 6+Math.random()*8, 3+Math.random()*4, 0, 0, Math.PI*2); g.fill();
   }
@@ -81,8 +81,9 @@ const woodLight = new THREE.MeshStandardMaterial({map:woodTexture('#8a5a30','#3a
 const floorMat = new THREE.MeshStandardMaterial({map:floorTexture(), roughness:0.55});
 const wallMat = new THREE.MeshStandardMaterial({color:0x6a3548, roughness:0.95, side:THREE.DoubleSide});
 
-// ---------- Bar-Raum (14 mal 18 Meter) ----------
+// ---------- Bar-Raum (größer: 14 mal 18 Meter) ----------
 const barRoom = new THREE.Group(); scene.add(barRoom);
+const ROOM = {x0:-7, x1:7, z0:-14, z1:4};
 function add(m, cast, recv){ m.castShadow = cast !== false; m.receiveShadow = recv !== false; barRoom.add(m); return m; }
 
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(14,18), floorMat);
@@ -94,6 +95,7 @@ wall(14,3.6,0,1.8,-14); wall(18,3.6,-7,1.8,-5,Math.PI/2); wall(18,3.6,7,1.8,-5,-
 function wainscot(w,x,z,ry){ const m = new THREE.Mesh(new THREE.BoxGeometry(w,1.1,0.08), woodDark); m.position.set(x,0.55,z); m.rotation.y = ry||0; add(m); }
 wainscot(14,0,-13.95); wainscot(18,-6.95,-5,Math.PI/2); wainscot(18,6.95,-5,Math.PI/2);
 
+// Beleuchtung mit Schatten (wenige Schattenwerfer, damit die Quest flüssig bleibt)
 barRoom.add(new THREE.HemisphereLight(0xffddaa, 0x221122, 0.55));
 function hangingLamp(x,z,color,shadow){
   const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01,0.01,1.0), new THREE.MeshBasicMaterial({color:0x111111})); cord.position.set(x,3.1,z); barRoom.add(cord);
@@ -110,6 +112,7 @@ const neonLight = new THREE.PointLight(0xff2d95, 1.6, 9); neonLight.position.set
 const neon2 = new THREE.Mesh(new THREE.BoxGeometry(0.05,1.2,1.6), new THREE.MeshBasicMaterial({color:0x33ccff})); neon2.position.set(6.9,2.2,-8); barRoom.add(neon2);
 const neonLight2 = new THREE.PointLight(0x33ccff, 1.0, 7); neonLight2.position.set(6.2,2.2,-8); barRoom.add(neonLight2);
 
+// Tresen: mit Holzstruktur, Flaschen dahinter
 const counter = new THREE.Mesh(new THREE.BoxGeometry(4.0,1.0,0.8), woodLight); counter.position.set(0,0.5,-1.4); add(counter);
 const counterTop = new THREE.Mesh(new THREE.BoxGeometry(4.3,0.07,1.0), woodDark); counterTop.position.set(0,1.04,-1.4); add(counterTop);
 for (let x=-1.9; x<=1.9; x+=0.4) addObstacle(x,-1.4,0.5);
@@ -119,6 +122,7 @@ for (let i=0;i<12;i++){
   b.position.set(-1.65+i*0.3,1.69,-13.8); add(b);
 }
 
+// Tische mit Stühlen und Gläsern (Hitbox als Hindernis)
 function table(x,z){
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.6,0.6,0.06,24), woodLight); top.position.set(x,0.82,z); add(top);
   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.1,0.8,10), woodDark); leg.position.set(x,0.4,z); add(leg);
@@ -133,6 +137,7 @@ function table(x,z){
 }
 table(-4,-5); table(-3.2,-9); table(3.8,-6); table(1,-10); table(5,-10.5);
 
+// Große Standlampen-Pflanzen als Deko
 function plant(x,z){
   const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.15,0.35,12), new THREE.MeshStandardMaterial({color:0x6a3a22})); pot.position.set(x,0.18,z); add(pot);
   const leaves = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35,1), new THREE.MeshStandardMaterial({color:0x2a6a3a, roughness:0.9})); leaves.position.set(x,0.8,z); add(leaves);
@@ -140,11 +145,10 @@ function plant(x,z){
 }
 plant(-6.3,-12.5); plant(6.3,-12.5); plant(-6.3,2.5); plant(6.3,2.5);
 
-// Tür links hinten (hier kommen die Gäste rein)
+// Tür links hinten, Ausgang rechts
 const DOOR = new THREE.Vector3(-4.5,0,-13.2);
 const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(1.2,2.3,0.12), new THREE.MeshStandardMaterial({map:woodTexture('#2a1608','#0e0802'), roughness:0.7})); doorMesh.position.set(DOOR.x,1.15,-13.9); add(doorMesh);
-
-// Ausgangstür rechts
+// Ausgangstür rechts: Rahmen, Türblatt mit Füllungen, Glasfenster, Klinke, Leuchtschild
 (function(){
   const frameMat = new THREE.MeshStandardMaterial({color:0x2a1608, roughness:0.6});
   const doorGrp = new THREE.Group(); doorGrp.position.set(6.88,0,-3);
@@ -163,7 +167,7 @@ const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(1.2,2.3,0.12), new THREE.M
   barRoom.add(doorGrp);
 })();
 
-// Fenster mit Blick in die Natur
+// Fenster mit Blick in die Natur: Wand rechts hinten, dahinter Himmel, Hügel, Bäume, Vögel und Tiere
 (function(){
   const wx = 6.9, wz = -9.5, ww = 2.6, wh = 1.5, wy = 1.9;
   const frameMat = new THREE.MeshStandardMaterial({color:0x2a1608, roughness:0.6});
@@ -216,6 +220,972 @@ const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(1.2,2.3,0.12), new THREE.M
   };
 })();
 
+// Schätzung der Raumgrenzen fuer Laufen
 const WALK = {x0:-6.5, x1:6.5, z0:-12.5, z1:3.2};
 
-// ===== ENDE TEIL 1. Teil 2 folgt direkt dahinter. =====
+// ---- Ende Block A. Block B und C folgen direkt dahinter. ----
+  // ---------- Controller, Hände, Körper ----------
+const skin = new THREE.MeshStandardMaterial({color:0xe0b090, roughness:0.8});
+const shirtMat = new THREE.MeshStandardMaterial({color:0x222222, roughness:0.9});
+const ctrls = [];
+
+function makeHand(){
+  const h = new THREE.Group();
+  // Handfläche: abgerundeter Block aus einer gestreckten Kugel, Handrücken leicht gewölbt
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(0.05, 32, 24), skin);
+  palm.scale.set(1.0, 0.55, 1.15); palm.castShadow = true; h.add(palm);
+  // Handgelenk: kurzer runder Stumpf Richtung Unterarm
+  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.036,0.09,24), skin);
+  wrist.rotation.x = Math.PI/2; wrist.position.z = 0.085; wrist.castShadow = true; h.add(wrist);
+  // Gelenkkugel am Handgelenk, damit Hand und Unterarm ohne Spalt ineinander übergehen
+  const wristBall = new THREE.Mesh(new THREE.SphereGeometry(0.036, 20, 16), skin); wristBall.position.z = 0.125; h.add(wristBall);
+  h.userData.wristPoint = new THREE.Vector3(0, 0, 0.125);
+
+  // Finger: drei Glieder mit runden Gelenkkugeln, die direkt an der Handfläche sitzen
+  const lens = [0.032, 0.026, 0.022];
+  function makeFinger(x, z, scale, rad){
+    const root = new THREE.Group(); root.position.set(x, 0.004, z);
+    root.add(new THREE.Mesh(new THREE.SphereGeometry(rad*1.15, 16, 12), skin)); // Grundgelenk
+    const joints = [];
+    let parent = root;
+    for (let s=0; s<3; s++){
+      const L = lens[s]*scale, r = rad*(1 - s*0.12);
+      const j = new THREE.Group(); j.position.z = s === 0 ? 0 : -lens[s-1]*scale; // Gelenk am Ende des letzten Glieds
+      const seg = new THREE.Mesh(new THREE.CapsuleGeometry(r, L, 8, 16), skin);
+      seg.rotation.x = Math.PI/2; seg.position.z = -L/2; seg.castShadow = true; j.add(seg);
+      const knuckle = new THREE.Mesh(new THREE.SphereGeometry(r*1.05, 14, 10), skin); knuckle.position.z = -L; j.add(knuckle);
+      parent.add(j); joints.push(j); parent = j;
+    }
+    return {root, joints};
+  }
+  const fingers = [];
+  const xs = [-0.036,-0.012,0.012,0.036], zs = [-0.045,-0.052,-0.05,-0.042], sc = [0.9,1.05,1.0,0.8];
+  for (let i=0;i<4;i++){
+    const f = makeFinger(xs[i], zs[i], sc[i], 0.0095);
+    h.add(f.root); fingers.push(f);
+  }
+  // Daumen: zwei Glieder, setzt seitlich an der Handfläche an
+  const thumbRoot = new THREE.Group(); thumbRoot.position.set(0.045, 0, -0.01); thumbRoot.rotation.y = -0.7;
+  thumbRoot.add(new THREE.Mesh(new THREE.SphereGeometry(0.0125, 12, 10), skin));
+  const tj1 = new THREE.Group(); const t1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.011,0.03,4,8), skin); t1.rotation.x = Math.PI/2; t1.position.z = -0.015; tj1.add(t1);
+  const tj2 = new THREE.Group(); tj2.position.z = -0.03; const t2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.0095,0.026,4,8), skin); t2.rotation.x = Math.PI/2; t2.position.z = -0.013; tj2.add(t2);
+  tj1.add(tj2); thumbRoot.add(tj1); h.add(thumbRoot);
+  h.userData = {fingers, thumb:{root:thumbRoot, joints:[tj1,tj2]}, curl:0};
+  return h;
+}
+function setHandCurl(h, k){ // 0 = offen, 1 = Faust
+  h.userData.curl += (k - h.userData.curl) * 0.4;
+  const c = h.userData.curl;
+  // Jedes Fingerglied beugt sich ein Stück: unten wenig, oben mehr, wie echte Finger
+  h.userData.fingers.forEach((f,i)=>{
+    f.joints[0].rotation.x = c*1.25;
+    f.joints[1].rotation.x = c*1.55;
+    f.joints[2].rotation.x = c*1.2;
+  });
+  h.userData.thumb.joints[0].rotation.x = c*0.7;
+  h.userData.thumb.joints[1].rotation.x = c*0.9;
+  h.userData.thumb.root.rotation.z = -c*0.5;
+}
+
+for (let i = 0; i < 2; i++){
+  const c = renderer.xr.getController(i);
+  rig.add(c);
+  const hand = makeHand();
+  // Ausrichtung: Controller-Griff liegt in der Hand, Finger zeigen nach vorn (minus Z), Handrücken nach oben, Daumen zur Mitte
+  hand.rotation.set(-0.35, 0, 0); hand.position.set(0, -0.02, 0.05); c.add(hand);
+  const club = new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.045,0.55,10), new THREE.MeshStandardMaterial({color:0xb08850, roughness:0.6}));
+  club.castShadow = true; club.rotation.x = Math.PI/2; club.position.z = -0.28; club.visible = false; c.add(club);
+  const ray = new THREE.Mesh(new THREE.CylinderGeometry(0.002,0.002,4), new THREE.MeshBasicMaterial({color:0x66ccff}));
+  ray.rotation.x = Math.PI/2; ray.position.z = -2; ray.visible = false; c.add(ray);
+  // Arme: Oberarm, Unterarm, dazu Schulter- und Ellbogenkugel, damit nichts aufklafft
+  const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.045,1,10,20), shirtMat); upper.castShadow = true; scene.add(upper);
+  const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.038,1,10,20), skin); lower.castShadow = true; scene.add(lower);
+  const shoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.058,20,16), shirtMat); shoulderBall.castShadow = true; scene.add(shoulderBall);
+  const elbowBall = new THREE.Mesh(new THREE.SphereGeometry(0.047,18,14), skin); elbowBall.castShadow = true; scene.add(elbowBall);
+  const o = {obj:c, hand, club, ray, upper, lower, shoulderBall, elbowBall, prev:new THREE.Vector3(), vel:0, velVec:new THREE.Vector3(), grab:null, down:false, src:null, side:null, cooldown:0, grabAnim:0};
+  c.addEventListener('connected', e=>{ o.src = e.data; o.side = e.data.handedness; });
+  c.addEventListener('selectstart', ()=>{ o.down = true; if (typeof tryGrabProp === 'function' && state.phase === 'night') tryGrabProp(o); });
+  c.addEventListener('selectend', ()=>{ o.down = false; if (typeof releaseGrab === 'function') releaseGrab(o); });
+  ctrls.push(o);
+}
+
+// Dein Körper: Torso, Hüfte, Beine (Füße für den Tritt)
+const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19,0.42,6,14), shirtMat); torso.castShadow = true; scene.add(torso);
+const hips = new THREE.Mesh(new THREE.CapsuleGeometry(0.17,0.2,6,12), new THREE.MeshStandardMaterial({color:0x1a1a2a})); hips.castShadow = true; scene.add(hips);
+const myLegL = new THREE.Mesh(new THREE.CapsuleGeometry(0.075,0.7,4,8), new THREE.MeshStandardMaterial({color:0x1a1a2a})); myLegL.castShadow = true; scene.add(myLegL);
+const myLegR = new THREE.Mesh(new THREE.CapsuleGeometry(0.075,0.7,4,8), new THREE.MeshStandardMaterial({color:0x1a1a2a})); myLegR.castShadow = true; scene.add(myLegR);
+const shoulderL = new THREE.Vector3(), shoulderR = new THREE.Vector3();
+
+function placeLimb(mesh, a, b){
+  const len = a.distanceTo(b);
+  mesh.position.copy(a).add(b).multiplyScalar(0.5);
+  mesh.scale.set(1, Math.max(0.01,len), 1);
+  mesh.lookAt(b); mesh.rotateX(Math.PI/2);
+}
+// Ellbogen: Mitte zwischen Schulter und Hand, leicht nach unten und aussen versetzt
+const elbow = new THREE.Vector3();
+let kickT = 0, kickLeg = null;
+function updateBody(dt){
+  camera.getWorldPosition(headPos);
+  camera.getWorldQuaternion(tmpQ);
+  const yaw = new THREE.Euler().setFromQuaternion(tmpQ, 'YXZ').y;
+  const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  const base = headPos.clone().addScaledVector(fwd, 0.1);
+  torso.position.set(base.x, headPos.y-0.52, base.z); torso.rotation.set(0,yaw,0);
+  hips.position.set(base.x, headPos.y-0.95, base.z); hips.rotation.set(0,yaw,0);
+  shoulderL.copy(torso.position).addScaledVector(right,-0.24); shoulderL.y += 0.2;
+  shoulderR.copy(torso.position).addScaledVector(right,0.24); shoulderR.y += 0.2;
+
+  // Beine: stehen unter der Hüfte; der rechte Fuß schwingt beim Tritt nach vorn
+  const hipL = hips.position.clone().addScaledVector(right,-0.1); hipL.y -= 0.05;
+  const hipR = hips.position.clone().addScaledVector(right, 0.1); hipR.y -= 0.05;
+  const footL = new THREE.Vector3(hipL.x, 0.05, hipL.z);
+  const footR = new THREE.Vector3(hipR.x, 0.05, hipR.z);
+  if (kickT > 0){
+    kickT -= dt;
+    const p = 1 - Math.max(0,kickT)/0.35, s = Math.sin(p*Math.PI);
+    const target = hipR.clone().addScaledVector(fwd, 0.9*s); target.y = 0.2 + 0.5*s;
+    footR.copy(target);
+    kickLeg = footR.clone();
+  } else kickLeg = null;
+  placeLimb(myLegL, hipL, footL); placeLimb(myLegR, hipR, footR);
+
+  ctrls.forEach(o=>{
+    // Unterarm endet exakt am Handgelenk der Hand, nicht am Controller-Mittelpunkt
+    const wrist = o.hand.localToWorld(o.hand.userData.wristPoint.clone());
+    const sh = (o.side === 'left') ? shoulderL : shoulderR;
+    // Ellbogen per einfacher Zwei-Knochen-Berechnung: Oberarm und Unterarm haben feste Längen
+    const L1 = 0.30, L2 = 0.28;
+    const toW = wrist.clone().sub(sh); let d = Math.min(toW.length(), L1+L2-0.001); toW.normalize();
+    const a = (L1*L1 - L2*L2 + d*d) / (2*d), hgt = Math.sqrt(Math.max(0, L1*L1 - a*a));
+    // Ellbogen weicht nach unten und leicht nach außen aus
+    const side = new THREE.Vector3().crossVectors(toW, new THREE.Vector3(0,1,0)).normalize();
+    let bend = new THREE.Vector3().crossVectors(side, toW).normalize();
+    if (bend.y > 0) bend.negate();
+    bend.addScaledVector(right, (o.side==='left'?-1:1)*0.35).normalize();
+    const el = sh.clone().addScaledVector(toW, a).addScaledVector(bend, hgt);
+    placeLimb(o.upper, sh, el); placeLimb(o.lower, el, wrist);
+    o.shoulderBall.position.copy(sh); o.elbowBall.position.copy(el);
+  });
+}
+
+// Treten durch Drücken des rechten Sticks: Auslösen und Flanke erkennen
+let kickCool = 0, aWas = false;
+function updateKickInput(dt){
+  kickCool -= dt;
+  const r = ctrls.find(o=>o.side==='right');
+  if (!r || !r.src || !r.src.gamepad) return;
+  const b = r.src.gamepad.buttons[3];
+  const pressed = b && b.pressed;
+  if (pressed && !aWas && kickCool <= 0){ kickT = 0.35; kickCool = 0.7; kickHit = false; }
+  aWas = pressed;
+}
+let kickHit = false;
+
+// ---------- Bewegung ----------
+let snapCooldown = 0;
+function updateMovement(dt){
+  ctrls.forEach(o=>{
+    if (!o.src || !o.src.gamepad) return;
+    const ax = o.src.gamepad.axes;
+    const x = ax[2] || 0, y = ax[3] || 0;
+    if (o.side === 'left'){
+      if (Math.abs(x) < 0.15 && Math.abs(y) < 0.15) return;
+      camera.getWorldQuaternion(tmpQ);
+      const dir = new THREE.Vector3(x,0,y).applyQuaternion(tmpQ);
+      dir.y = 0; dir.normalize().multiplyScalar(2.0*dt*Math.min(1, Math.hypot(x,y)));
+      if (state.phase === 'night'){
+        rig.position.add(dir);
+        camera.getWorldPosition(tmpC);
+        const before = tmpC.clone();
+        tmpC.x = Math.max(WALK.x0, Math.min(WALK.x1, tmpC.x));
+        tmpC.z = Math.max(WALK.z0, Math.min(WALK.z1, tmpC.z));
+        pushOut(tmpC, 0.3);
+        rig.position.x += tmpC.x - before.x; rig.position.z += tmpC.z - before.z;
+      } else {
+        rig.position.add(dir);
+        rig.position.x = Math.max(SHOP_X-3, Math.min(SHOP_X+3, rig.position.x));
+        rig.position.z = Math.max(-1.5, Math.min(1.5, rig.position.z));
+      }
+    } else if (o.side === 'right'){
+      snapCooldown -= dt;
+      if (Math.abs(x) > 0.7 && snapCooldown <= 0){
+        camera.getWorldPosition(tmpC);
+        const a = -Math.sign(x)*Math.PI/6;
+        const px = tmpC.x - rig.position.x, pz = tmpC.z - rig.position.z;
+        rig.rotation.y += a;
+        const nx = px*Math.cos(a) + pz*Math.sin(a), nz = -px*Math.sin(a) + pz*Math.cos(a);
+        rig.position.x += px - nx; rig.position.z += pz - nz;
+        snapCooldown = 0.3;
+      }
+    }
+  });
+}
+
+// ---------- Musik (lauter), Treffer-Geräusch ----------
+let audioCtx = null, musicOn = false;
+function startMusic(){
+  if (musicOn) return;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const master = audioCtx.createGain(); master.gain.value = 0.32; master.connect(audioCtx.destination);
+    const chords = [[220,261.6,329.6],[174.6,220,261.6],[196,246.9,293.7],[164.8,207.7,246.9]];
+    const melody = [523.3,493.9,440,392,440,493.9,329.6,392];
+    let step = 0;
+    function tone(f, t, dur, type, vol){
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = type; o.frequency.value = f;
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+0.08); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t+dur+0.05);
+    }
+    function bar(){
+      const t = audioCtx.currentTime + 0.05;
+      chords[step%4].forEach(f=>tone(f,t,3.6,'sine',0.35));
+      for (let k=0;k<4;k++) tone(melody[(step*2+k)%melody.length], t+k*0.95, 1.6, 'triangle', 0.2);
+      step++;
+    }
+    bar(); setInterval(bar, 3800);
+    musicOn = true;
+  } catch(e){}
+}
+addEventListener('pointerdown', startMusic);
+ctrls.forEach(o=>o.obj.addEventListener('selectstart', startMusic));
+function thud(vol){
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'square'; o.frequency.setValueAtTime(140,t); o.frequency.exponentialRampToValueAtTime(40,t+0.12);
+  g.gain.setValueAtTime(Math.min(0.6,vol),t); g.gain.exponentialRampToValueAtTime(0.001,t+0.15);
+  o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t+0.16);
+}
+
+// ---------- Waffen (nur Nahkampf) ----------
+const WEAPONS = [
+  {id:'w0', name:'Fäuste', dmg:1.0, reach:0.10, color:0xe0b090},
+  {id:'w1', name:'Baseballschläger', dmg:1.8, reach:0.40, color:0xb08850},
+  {id:'w2', name:'Eisenstange', dmg:2.6, reach:0.45, color:0x8899aa},
+  {id:'w3', name:'Spitzhacke', dmg:3.6, reach:0.45, color:0x667788},
+  {id:'w4', name:'Riesenhammer', dmg:5.0, reach:0.50, color:0xcc4444}
+];
+function weapon(){ let w = WEAPONS[0]; WEAPONS.forEach(x=>{ if (state.owned[x.id]) w = x; }); return w; }
+function updateWeaponLook(){
+  const w = weapon();
+  // Der Schläger ist ein eigener Gegenstand; die anderen Waffen bleiben fest an der Hand
+  const batOwned = !!state.owned.w1 && w.id === 'w1';
+  ctrls.forEach(o=>{
+    o.hand.visible = true;
+    o.club.visible = (w.id !== 'w0' && w.id !== 'w1');
+    o.club.material.color.setHex(w.color); o.club.scale.y = 0.6 + w.reach;
+  });
+  if (typeof batProp !== 'undefined' && batProp){
+    if (batOwned && !batProp.mesh.visible){
+      batProp.mesh.visible = true; batProp.rest = false;
+      const r = ctrls.find(o=>o.side==='right') || ctrls[0];
+      r.obj.getWorldPosition(batProp.mesh.position);
+      batProp.mesh.position.y = Math.max(batProp.mesh.position.y, 0.6);
+    }
+    if (!batOwned && w.id !== 'w1') batProp.mesh.visible = false;
+  }
+}
+function dmgBonus(){ return 1 + (state.owned.d1?0.25:0) + (state.owned.d2?0.35:0) + (state.owned.d3?0.5:0) + (state.owned.s1?0.2:0) + (state.owned.s2?0.3:0); }
+function guestsPerNight(){ return 2 + state.night + (state.owned.g1?2:0) + (state.owned.g2?3:0) + (state.owned.g3?4:0); }
+function payPerGuest(){ return Math.round((10 + state.night*2 + (state.owned.i1?8:0) + (state.owned.i2?14:0) + (state.owned.i3?24:0)) * (state.owned.i4?1.5:1)); }
+
+// ---------- Gäste mit Gelenken ----------
+const guests = [];
+const skinTones = [0xf0cba8, 0xd9a577, 0xb07a52, 0x8a5a3a];
+const bloodGeo = new THREE.SphereGeometry(0.012,6,6);
+const bloodMat = new THREE.MeshBasicMaterial({color:0xaa0000});
+const bloodDrops = [];
+function mat(color){ return new THREE.MeshStandardMaterial({color, roughness:0.85}); }
+
+function limb(parent, len, rad, material, x, y, z){
+  // Gelenk-Gruppe, Glied hängt nach unten
+  const j = new THREE.Group(); j.position.set(x,y,z);
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(rad, len, 10, 22), material); m.position.y = -len/2 - rad*0.5; m.castShadow = true; j.add(m);
+  // Gelenkkugel am oberen Ende, damit Glieder ohne Lücke ineinander übergehen
+  const jb = new THREE.Mesh(new THREE.SphereGeometry(rad*1.02, 18, 14), material); jb.castShadow = true; j.add(jb);
+  parent.add(j); return j;
+}
+
+function makeGuest(){
+  const g = new THREE.Group();
+  const tone = mat(skinTones[Math.floor(Math.random()*skinTones.length)]);
+  const shirt = mat(new THREE.Color().setHSL(Math.random(),0.5,0.4).getHex()), pants = mat(0x222233);
+  const bulk = 0.85 + Math.random()*0.3 + state.night*0.012;
+  g.scale.setScalar(0.82); // Gesamtgröße: etwa 1,80 Meter statt gut 2 Meter
+
+  const hipsG = new THREE.Group(); hipsG.position.y = 0.95; g.add(hipsG);
+  const chest = new THREE.Group(); chest.position.y = 0.0; hipsG.add(chest);
+  // Oberkörper: Brustkorb breiter als Taille, Schulterpartie, Bauch, Hemdkragen, Gürtel
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2*bulk,0.3,12,32), shirt); body.position.y = 0.32; body.scale.set(1.15,1.0,0.85); body.castShadow = true; chest.add(body);
+  const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(0.075*bulk,0.4*bulk,8,20), shirt); shoulders.rotation.z = Math.PI/2; shoulders.position.set(0,0.55,0); shoulders.castShadow = true; chest.add(shoulders);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.19*bulk,28,20), shirt); belly.scale.set(1.0,0.8,0.9); belly.position.set(0,0.08,0.02); chest.add(belly);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.075,0.02,8,16), shirt); collar.rotation.x = Math.PI/2; collar.position.set(0,0.67,0); chest.add(collar);
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.19*bulk,0.19*bulk,0.04,16), new THREE.MeshStandardMaterial({color:0x1a1008, roughness:0.6})); belt.position.set(0,-0.04,0); chest.add(belt);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.04,0.03,0.01), new THREE.MeshStandardMaterial({color:0xc0a040, metalness:0.8, roughness:0.3})); buckle.position.set(0,-0.04,0.19*bulk); chest.add(buckle);
+  const headG = new THREE.Group(); headG.position.y = 0.88; chest.add(headG);
+  // Kopfform: Schädel aus einer Kugel, Kiefer und Kinn als eigene Form, Brauenwulst, Wangen, Ohren, Hals
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16,40,30), tone); head.scale.set(0.95,1.08,1.0); head.position.y = 0.02; head.castShadow = true; headG.add(head);
+  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.095,28,20), tone); jaw.scale.set(1.05,0.75,1.0); jaw.position.set(0,-0.1,0.02); jaw.castShadow = true; headG.add(jaw);
+  const chin = new THREE.Mesh(new THREE.SphereGeometry(0.045,20,14), tone); chin.scale.set(1.2,0.8,1.0); chin.position.set(0,-0.145,0.07); headG.add(chin);
+  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.19,0.03,0.05), tone); brow.position.set(0,0.07,0.125); headG.add(brow);
+  const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.04,10,8), tone); cheekL.position.set(-0.085,-0.03,0.105); headG.add(cheekL);
+  const cheekR = cheekL.clone(); cheekR.position.x = 0.085; headG.add(cheekR);
+  const earL = new THREE.Mesh(new THREE.SphereGeometry(0.035,10,8), tone); earL.scale.set(0.5,1.0,0.7); earL.position.set(-0.155,0.0,0.0); headG.add(earL);
+  const earR = earL.clone(); earR.position.x = 0.155; headG.add(earR);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.07,0.12,24), tone); neck.position.set(0,-0.17,-0.01); headG.add(neck);
+
+  // Arme: Schulter, Ellbogen
+  const shL = new THREE.Group(); shL.position.set(-0.3*bulk,0.55,0); chest.add(shL);
+  const shR = new THREE.Group(); shR.position.set(0.3*bulk,0.55,0); chest.add(shR);
+  const upL = limb(shL,0.28,0.055,shirt,0,0,0), upR = limb(shR,0.28,0.055,shirt,0,0,0);
+  const elL = limb(upL,0.26,0.05,tone,0,-0.36,0), elR = limb(upR,0.26,0.05,tone,0,-0.36,0);
+  // Beine: Hüfte, Knie
+  const hpL = new THREE.Group(); hpL.position.set(-0.11*bulk,-0.02,0); hipsG.add(hpL);
+  const hpR = new THREE.Group(); hpR.position.set(0.11*bulk,-0.02,0); hipsG.add(hpR);
+  const thL = limb(hpL,0.34,0.085*bulk,pants,0,0,0), thR = limb(hpR,0.34,0.085*bulk,pants,0,0,0);
+  const knL = limb(thL,0.34,0.075*bulk,pants,0,-0.46,0), knR = limb(thR,0.34,0.075*bulk,pants,0,-0.46,0);
+  // Schuhe und Hände mit Fingern als Kugel-Klumpen, damit sie nicht wie Stumpen enden
+  const shoeMat = new THREE.MeshStandardMaterial({color:0x111111, roughness:0.5});
+  [knL,knR].forEach(k=>{ const s = new THREE.Mesh(new THREE.BoxGeometry(0.11,0.07,0.22), shoeMat); s.position.set(0,-0.46,0.05); s.castShadow = true; k.add(s); });
+  [elL,elR].forEach(e=>{
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.052,10,8), tone); hand.scale.set(1.0,1.2,0.8); hand.position.y = -0.34; hand.castShadow = true; e.add(hand);
+    for (let f=0; f<3; f++){ const fg = new THREE.Mesh(new THREE.CapsuleGeometry(0.011,0.05,3,6), tone); fg.position.set(-0.025+f*0.025,-0.40,0.01); e.add(fg); }
+  });
+
+  const white = new THREE.MeshBasicMaterial({color:0xffffff}), black = new THREE.MeshBasicMaterial({color:0x111111});
+  const face = new THREE.Group(); headG.add(face);
+  // Augenhöhlen (dunkel) und eingesetzte Augäpfel
+  const sockL = new THREE.Mesh(new THREE.SphereGeometry(0.036,12,10), new THREE.MeshStandardMaterial({color:0x6a4a3a, roughness:1})); sockL.scale.set(1.1,0.8,0.6); sockL.position.set(-0.063,0.035,0.128);
+  const sockR = sockL.clone(); sockR.position.x = 0.063;
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.026,12,10), white); eyeL.scale.set(1.1,0.8,0.7); eyeL.position.set(-0.063,0.035,0.14);
+  const eyeR = eyeL.clone(); eyeR.position.x = 0.063;
+  face.add(sockL, sockR);
+  const irisMat = new THREE.MeshBasicMaterial({color:[0x3a6a9a,0x4a7a3a,0x5a3a1a,0x222222][Math.floor(Math.random()*4)]});
+  const irisL = new THREE.Mesh(new THREE.SphereGeometry(0.013,10,8), irisMat); irisL.position.set(-0.063,0.035,0.158);
+  const irisR = irisL.clone(); irisR.position.x = 0.063; face.add(irisL, irisR);
+  const pupL = new THREE.Mesh(new THREE.SphereGeometry(0.0065,8,6), black); pupL.position.set(-0.063,0.035,0.169);
+  const pupR = pupL.clone(); pupR.position.x = 0.063;
+  // Nase: Rücken als gekippter Keil, Spitze als Kugel, zwei Nasenflügel
+  const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.028,0.07,0.035), tone); noseBridge.position.set(0,0.0,0.155); noseBridge.rotation.x = -0.25;
+  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.022,10,8), tone); noseTip.position.set(0,-0.04,0.18);
+  const nostrilL = new THREE.Mesh(new THREE.SphereGeometry(0.014,8,6), tone); nostrilL.position.set(-0.018,-0.045,0.168);
+  const nostrilR = nostrilL.clone(); nostrilR.position.x = 0.018;
+  face.add(noseBridge, noseTip, nostrilL, nostrilR);
+  // Mund: zwei Lippen-Wülste, die sich beim Treffer öffnen
+  const lipMat = new THREE.MeshStandardMaterial({color:0x8a4a44, roughness:0.7});
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.075,0.012,0.02), lipMat); mouth.position.set(0,-0.09,0.15);
+  const lowerLip = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.012,0.02), lipMat); lowerLip.position.set(0,-0.104,0.148); face.add(lowerLip);
+  const browL = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.012,0.01), black); browL.position.set(-0.065,0.08,0.15); browL.rotation.z = 0.2;
+  const browR = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.012,0.01), black); browR.position.set(0.065,0.08,0.15); browR.rotation.z = -0.2;
+  face.add(eyeL,eyeR,pupL,pupR,mouth,browL,browR);
+  if (Math.random() < 0.6){
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.18,16,10,0,Math.PI*2,0,Math.PI*0.5), mat([0x222222,0x6b4a2b,0xc9a24a,0x8a3a1a][Math.floor(Math.random()*4)]));
+    hair.position.y = 0.02; headG.add(hair);
+  }
+
+  const bruises = [];
+  for (let k=0;k<6;k++){
+    const b = new THREE.Mesh(new THREE.CircleGeometry(0.05+Math.random()*0.03,12), new THREE.MeshBasicMaterial({color:k%2?0x4a2a6a:0x2a3a7a, transparent:true, opacity:0, depthWrite:false}));
+    b.visible = false; g.add(b); bruises.push(b);
+  }
+  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(0.52,0.07), new THREE.MeshBasicMaterial({color:0x331111})); barBg.position.y = 2.2; g.add(barBg);
+  const hpBar = new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.05), new THREE.MeshBasicMaterial({color:0x33dd33})); hpBar.position.set(0,2.2,0.002); g.add(hpBar);
+
+  // Deutlich mehr Leben: Grundwert 160 plus Wachstum pro Nacht
+  const hp = (160 + state.night*28) * bulk;
+  g.userData = {
+    hp, maxHp:hp, state:'walk', bulk, hpBar, barBg, face:{mouth,browL,browR}, hipsG, chest, headG, head, body,
+    shL, shR, upL, upR, elL, elR, hpL, hpR, thL, thR, knL, knR,
+    bruises, bruiseN:0, parts:[body,head],
+    vel:new THREE.Vector3(), flyTime:0, hitCooldown:0, walkPhase:Math.random()*6,
+    flinch:new THREE.Vector3(), flinchT:0, flinchZone:'body', knock:new THREE.Vector3(), radius:0.26*bulk,
+    // Ragdoll-Zustand: jedes Gelenk hat Winkel und Winkelgeschwindigkeit
+    rag:null, ragT:0, wanderTarget:null, wanderT:0, pauseT:0, moveBlend:0, idleT:Math.random()*10
+  };
+  g.position.copy(DOOR); g.position.z += 0.4;
+  barRoom.add(g); guests.push(g);
+}
+
+function guestZones(g){
+  const d = g.userData, p = g.position;
+  return [
+    {name:'head', c:new THREE.Vector3(p.x, p.y+1.78*0.82, p.z), r:0.21*0.82, mult:2.0},
+    {name:'body', c:new THREE.Vector3(p.x, p.y+1.2*0.82, p.z), r:0.3*d.bulk*0.82, mult:1.0},
+    {name:'legs', c:new THREE.Vector3(p.x, p.y+0.5*0.82, p.z), r:0.24*d.bulk*0.82, mult:0.6}
+  ];
+}
+function hurtFace(d){
+  d.face.mouth.scale.set(0.6,3,1); d.face.browL.rotation.z = -0.4; d.face.browR.rotation.z = 0.4;
+  setTimeout(()=>{ d.face.mouth.scale.set(1,1,1); d.face.browL.rotation.z = 0.2; d.face.browR.rotation.z = -0.2; }, 250);
+}
+function addBruiseAndBlood(g, zone, hitPoint){
+  const d = g.userData;
+  const local = g.worldToLocal(hitPoint.clone());
+  const b = d.bruises[d.bruiseN % d.bruises.length]; d.bruiseN++;
+  const cy = zone.c.y - g.position.y;
+  const dir = local.clone().sub(new THREE.Vector3(0, cy, 0)).normalize();
+  b.position.set(0,cy,0).addScaledVector(dir, zone.r*0.98);
+  b.lookAt(b.position.clone().add(dir)); b.visible = true; b.material.opacity = Math.min(0.85, 0.35 + d.bruiseN*0.1);
+  if (d.hp < d.maxHp*0.8){
+    for (let k=0;k<7;k++){
+      const drop = new THREE.Mesh(bloodGeo, bloodMat); drop.position.copy(hitPoint);
+      drop.userData.v = new THREE.Vector3((Math.random()-0.5)*1.8, Math.random()*1.6, (Math.random()-0.5)*1.8);
+      drop.userData.life = 0.9; scene.add(drop); bloodDrops.push(drop);
+    }
+  }
+}
+function updateBlood(dt){
+  for (let i=bloodDrops.length-1;i>=0;i--){
+    const b = bloodDrops[i]; b.userData.v.y -= 9*dt; b.position.addScaledVector(b.userData.v, dt); b.userData.life -= dt;
+    if (b.userData.life <= 0 || b.position.y < 0.01){ scene.remove(b); bloodDrops.splice(i,1); }
+  }
+}
+
+// ---------- Greifbare Gegenstände: Stuhl, Gitarre, Flasche, Baseballschläger ----------
+// Jeder Gegenstand hat eine eigene Hitbox (Kapsel entlang seiner Achse), Schwerkraft und kann fallen gelassen werden.
+const props = [];
+const PROP_TYPES = {
+  chair: {name:'Stuhl', dmg:2.2, len:0.9, grip:0.0, build(){
+    const g = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.4,0.05,0.4), woodDark); seat.position.y = 0.0; g.add(seat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.4,0.45,0.04), woodDark); back.position.set(0,0.25,-0.18); g.add(back);
+    [[-0.17,-0.17],[0.17,-0.17],[-0.17,0.17],[0.17,0.17]].forEach(p=>{ const l = new THREE.Mesh(new THREE.BoxGeometry(0.04,0.45,0.04), woodDark); l.position.set(p[0],-0.25,p[1]); g.add(l); });
+    g.children.forEach(c=>c.castShadow = true); return g; }},
+  guitar: {name:'Gitarre', dmg:2.8, len:1.0, grip:0.0, build(){
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({color:0xb5651d, roughness:0.35});
+    const lower = new THREE.Mesh(new THREE.SphereGeometry(0.17,18,14), bodyMat); lower.scale.set(1,1.1,0.32); lower.position.y = -0.3; g.add(lower);
+    const upper = new THREE.Mesh(new THREE.SphereGeometry(0.13,18,14), bodyMat); upper.scale.set(1,1,0.32); upper.position.y = -0.1; g.add(upper);
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.045,16), new THREE.MeshBasicMaterial({color:0x080400})); hole.position.set(0,-0.2,0.056); g.add(hole);
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.05,0.55,0.035), new THREE.MeshStandardMaterial({color:0x3a2210})); neck.position.y = 0.2; g.add(neck);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.12,0.03), new THREE.MeshStandardMaterial({color:0x2a1608})); head.position.y = 0.52; g.add(head);
+    g.children.forEach(c=>c.castShadow = true); return g; }},
+  bottle: {name:'Flasche', dmg:1.6, len:0.35, grip:0.0, build(){
+    const g = new THREE.Group();
+    const glassMat = new THREE.MeshStandardMaterial({color:0x2a6a3a, transparent:true, opacity:0.8, roughness:0.15, metalness:0.1});
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.2,12), glassMat); b.position.y = -0.05; g.add(b);
+    const n = new THREE.Mesh(new THREE.CylinderGeometry(0.015,0.03,0.12,10), glassMat); n.position.y = 0.11; g.add(n);
+    g.children.forEach(c=>c.castShadow = true); return g; }},
+  bat: {name:'Baseballschläger', dmg:2.0, len:1.05, grip:-0.38, build(){
+    const g = new THREE.Group();
+    const batMat = new THREE.MeshStandardMaterial({color:0xc9a063, roughness:0.45});
+    // Echte Schlägerform per Drehkörper: dünner Griff, der sich zur dicken Schlagfläche weitet, Kappe oben
+    const prof = [[0.000,-0.55],[0.032,-0.55],[0.036,-0.52],[0.022,-0.48],[0.019,-0.30],[0.021,-0.10],[0.028,0.10],[0.040,0.28],[0.050,0.42],[0.053,0.55],[0.049,0.62],[0.036,0.66],[0.000,0.67]].map(p=>new THREE.Vector2(p[0],p[1]));
+    const lathe = new THREE.Mesh(new THREE.LatheGeometry(prof, 28), batMat); g.add(lathe);
+    // Griffband und Markenring
+    const tape = new THREE.Mesh(new THREE.CylinderGeometry(0.0235,0.0235,0.26,16), new THREE.MeshStandardMaterial({color:0x111111, roughness:0.9})); tape.position.y = -0.34; g.add(tape);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0395,0.004,8,20), new THREE.MeshStandardMaterial({color:0x8a1a1a})); ring.rotation.x = Math.PI/2; ring.position.y = 0.2; g.add(ring);
+    const ring2 = ring.clone(); ring2.position.y = 0.24; g.add(ring2);
+    g.children.forEach(c=>c.castShadow = true); return g; }}
+};
+function spawnProp(type, x, y, z){
+  const def = PROP_TYPES[type]; const m = def.build();
+  m.position.set(x,y,z); barRoom.add(m);
+  const p = {mesh:m, type, def, vel:new THREE.Vector3(), angVel:new THREE.Vector3(), held:null, rest:false, cool:0};
+  props.push(p); return p;
+}
+// Gegenstände, die in der Bar herumstehen
+spawnProp('chair', -2.2,0.45,-5.5); spawnProp('chair', 2.0,0.45,-4); spawnProp('chair', -4.8,0.45,-7.5);
+spawnProp('guitar', -5.8,0.5,-11); spawnProp('guitar', 5.8,0.5,-7);
+spawnProp('bottle', -4.0,0.97,-5.0); spawnProp('bottle', 3.8,0.97,-6.0); spawnProp('bottle', 1.0,0.97,-10.0);
+// Wurfflaschen: stehen im Raum, fliegen als Projektil, wenn du sie mit Schwung loslässt
+spawnProp('bottle', -1.6,1.1,-1.4); spawnProp('bottle', -1.3,1.1,-1.4); spawnProp('bottle', 1.3,1.1,-1.4); spawnProp('bottle', 1.6,1.1,-1.4);
+// Der Baseballschläger liegt hinter dem Tresen, bis du ihn kaufst, dann erscheint er in deiner Hand
+const batProp = spawnProp('bat', 0.9,0.2,-0.4); batProp.mesh.visible = false;
+
+// Greif-Logik: nächster Gegenstand im Radius um die Hand
+function tryGrabProp(o){
+  if (o.heldProp) return;
+  o.obj.getWorldPosition(tmpB);
+  let best = null, bd = 0.45;
+  props.forEach(p=>{ if (p.held || !p.mesh.visible) return; const d = p.mesh.position.distanceTo(tmpB); if (d < bd){ bd = d; best = p; } });
+  if (best){ best.held = o; best.rest = false; o.heldProp = best; }
+}
+function dropProp(o){
+  const p = o.heldProp; if (!p) return;
+  p.held = null; o.heldProp = null;
+  // Flaschen sind Wurfwaffen: ab einer Wurfgeschwindigkeit werden sie scharf und treffen Gäste
+  if (p.type === 'bottle' && o.velVec.length() > 2.5){ p.thrown = true; p.thrownT = 2.0; }
+  p.vel.copy(o.velVec).multiplyScalar(1.1); p.angVel.set((Math.random()-0.5)*4,(Math.random()-0.5)*4,(Math.random()-0.5)*4);
+  p.cool = 0.3; p.rest = false;
+}
+function updateProps(dt){
+  props.forEach(p=>{
+    p.cool -= dt;
+    if (p.held){
+      const o = p.held;
+      o.obj.getWorldPosition(tmpB); o.obj.getWorldQuaternion(tmpQ);
+      // Gegenstand liegt richtig in der Hand: Griff in die Faust, Rest zeigt nach vorn bzw. oben
+      const off = new THREE.Vector3(0, -p.def.grip, 0).applyQuaternion(tmpQ);
+      p.mesh.position.copy(tmpB).add(off);
+      const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), -Math.PI/2.4);
+      p.mesh.quaternion.copy(tmpQ).multiply(tilt);
+      return;
+    }
+    if (p.thrown){
+      p.thrownT -= dt;
+      if (p.thrownT <= 0 || p.rest) p.thrown = false;
+      guests.forEach(g=>{
+        const d = g.userData;
+        if (!p.thrown || d.state !== 'walk') return;
+        guestZones(g).forEach(z=>{
+          if (p.thrown && p.mesh.position.distanceTo(z.c) < z.r + 0.08){
+            p.thrown = false; applyHit(g, z, p.mesh.position.clone(), p.vel, Math.max(p.vel.length(), 2.5), PROP_TYPES.bottle.dmg);
+            p.vel.multiplyScalar(0.2); // Flasche prallt ab
+          }
+        });
+      });
+    }
+    if (p.rest || !p.mesh.visible) return;
+    p.vel.y -= 9.8*dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    p.mesh.rotation.x += p.angVel.x*dt; p.mesh.rotation.y += p.angVel.y*dt; p.mesh.rotation.z += p.angVel.z*dt;
+    const floorY = (p.type === 'chair') ? 0.27 : (p.type === 'guitar' ? 0.18 : 0.1);
+    if (p.mesh.position.y < floorY){
+      p.mesh.position.y = floorY; p.vel.y = Math.abs(p.vel.y)*0.25;
+      p.vel.x *= 0.7; p.vel.z *= 0.7; p.angVel.multiplyScalar(0.5);
+      if (Math.abs(p.vel.y) < 0.4 && p.vel.length() < 0.5){ p.rest = true; p.vel.set(0,0,0); p.angVel.set(0,0,0); }
+    }
+    pushOut(p.mesh.position, 0.15);
+  });
+}
+// Treffer mit gehaltenem Gegenstand: Hitbox ist die Strecke entlang des Gegenstands
+function propHitZones(p, g){ // prüft, ob die Achse des Gegenstands den Gast trifft
+  const a = p.mesh.position.clone();
+  const axis = new THREE.Vector3(0,1,0).applyQuaternion(p.mesh.quaternion);
+  const half = p.def.len/2;
+  const pts = [a.clone().addScaledVector(axis,-half*0.3), a.clone().addScaledVector(axis,half*0.4), a.clone().addScaledVector(axis,half*0.9)];
+  return pts;
+}
+
+// ---- Ende Block B. Block C folgt direkt dahinter. ----
+  // ---------- Ragdoll ----------
+function startRagdoll(g, impulse){
+  const d = g.userData;
+  d.state = 'down'; d.hpBar.visible = d.barBg.visible = false;
+  d.ragT = 0;
+  const R = ()=> (Math.random()-0.5);
+  d.rag = [
+    {j:d.hipsG, ax:'x', a:d.hipsG.rotation.x, v:-3-Math.random()*2},
+    {j:d.chest, ax:'x', a:0, v:-1.5+R()},
+    {j:d.headG, ax:'x', a:0, v:1.5+R()*3},
+    {j:d.shL, ax:'z', a:0, v:-2+R()*3},
+    {j:d.shR, ax:'z', a:0, v:2+R()*3},
+    {j:d.upL, ax:'x', a:0, v:R()*4}, {j:d.upR, ax:'x', a:0, v:R()*4},
+    {j:d.elL, ax:'x', a:0, v:-2+R()*3}, {j:d.elR, ax:'x', a:0, v:-2+R()*3},
+    {j:d.hpL, ax:'x', a:0, v:R()*3}, {j:d.hpR, ax:'x', a:0, v:R()*3},
+    {j:d.knL, ax:'x', a:0, v:1.5+R()*2}, {j:d.knR, ax:'x', a:0, v:1.5+R()*2}
+  ];
+  d.fallV = impulse ? impulse.clone().setY(0) : new THREE.Vector3();
+  d.fallAng = 0;
+}
+function updateRagdoll(g, dt){
+  const d = g.userData; d.ragT += dt;
+  // Körper kippt nach hinten um die X-Achse des Gastes
+  if (d.fallAng < Math.PI/2){ d.fallAng = Math.min(Math.PI/2, d.fallAng + dt*4.5); g.rotation.x = -d.fallAng; }
+  g.position.y = Math.max(0.12, 0.95*Math.cos(d.fallAng)*0.2 + 0.12 + (1-Math.sin(d.fallAng))*0.1);
+  g.position.addScaledVector(d.fallV, dt); d.fallV.multiplyScalar(Math.max(0, 1-3*dt));
+  pushOut(g.position, d.radius);
+  // Gelenke: federnd und gedämpft, pendeln aus
+  d.rag.forEach(r=>{
+    r.v += (-6*r.a) * dt; r.v *= Math.max(0, 1-2.2*dt); r.a += r.v*dt;
+    const lim = r.j === d.knL || r.j === d.knR || r.j === d.elL || r.j === d.elR ? [0, 2.0] : [-1.4, 1.4];
+    r.a = Math.max(lim[0], Math.min(lim[1], r.a));
+    r.j.rotation[r.ax] = r.a;
+  });
+}
+
+// ---------- Fernwaffen: Wurfmesser und Steinschleuder ----------
+// Schaden: Wurfflasche 1,6 | Wurfmesser 2,3 | Schnellwurf 2,3 (feuert schneller) | Schleuder 3,4 | Schleuder-Munition 4,2
+const projectiles = [];
+const knifeGeo = new THREE.BoxGeometry(0.02,0.02,0.16);
+const knifeMat = new THREE.MeshStandardMaterial({color:0xc8ccd4, metalness:0.9, roughness:0.25});
+const stoneGeo = new THREE.SphereGeometry(0.03,10,8);
+const stoneMat = new THREE.MeshStandardMaterial({color:0x6a6a6a, roughness:0.9});
+let knifeCool = 0, slingCool = 0, gripWas = false;
+function fireProjectile(kind, o){
+  o.obj.getWorldPosition(tmpB); o.obj.getWorldQuaternion(tmpQ);
+  const dir = new THREE.Vector3(0,0,-1).applyQuaternion(tmpQ).normalize();
+  const m = new THREE.Mesh(kind === 'knife' ? knifeGeo : stoneGeo, kind === 'knife' ? knifeMat : stoneMat);
+  m.castShadow = true; m.position.copy(tmpB).addScaledVector(dir, 0.15);
+  if (kind === 'knife') m.lookAt(m.position.clone().add(dir));
+  scene.add(m);
+  const speed = kind === 'knife' ? 14 : 22;
+  const dmg = kind === 'knife' ? 2.3 : (state.owned.r4 ? 4.2 : 3.4);
+  projectiles.push({mesh:m, vel:dir.multiplyScalar(speed), life:2.0, kind, dmg});
+  thud(0.1);
+}
+function updateRanged(dt){
+  knifeCool -= dt; slingCool -= dt;
+  const l = ctrls.find(o=>o.side==='left');
+  // Wurfmesser: Griff-Knopf links (Taste 1), Schleuder: linker Abzug gedrückt halten und loslassen ist nicht nötig, Abzug feuert
+  if (state.phase === 'night' && l && l.src && l.src.gamepad){
+    const grip = l.src.gamepad.buttons[1];
+    const pressed = grip && grip.pressed;
+    if (state.owned.r1 && pressed && !gripWas && knifeCool <= 0){ fireProjectile('knife', l); knifeCool = state.owned.r2 ? 0.35 : 0.8; }
+    gripWas = pressed;
+    if (state.owned.r3 && l.down && !l.heldProp && !l.grab && slingCool <= 0){ fireProjectile('stone', l); slingCool = 0.9; }
+  }
+  for (let i=projectiles.length-1;i>=0;i--){
+    const p = projectiles[i];
+    p.life -= dt;
+    p.vel.y -= (p.kind === 'knife' ? 2.0 : 5.0)*dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    if (p.kind === 'knife') p.mesh.lookAt(p.mesh.position.clone().add(p.vel));
+    let hit = p.life <= 0 || p.mesh.position.y < 0.02;
+    if (!hit){
+      for (const g of guests){
+        if (g.userData.state !== 'walk') continue;
+        for (const z of guestZones(g)){
+          if (p.mesh.position.distanceTo(z.c) < z.r + 0.05){
+            applyHit(g, z, p.mesh.position.clone(), p.vel, Math.max(p.vel.length()*0.35, 3), p.dmg);
+            hit = true; break;
+          }
+        }
+        if (hit) break;
+      }
+    }
+    if (hit){ scene.remove(p.mesh); projectiles.splice(i,1); }
+  }
+}
+
+// ---------- Spiellogik ----------
+const EXIT_X = 6.2;
+const MIN_PUNCH_SPEED = 1.6;
+
+function startNight(){
+  state.phase = 'night'; state.toSpawn = guestsPerNight(); state.spawnTimer = 1; state.thrownOut = 0; state.earned = 0;
+  hideShop(); showBar();
+  rig.position.set(0,0,0.5); rig.rotation.set(0,0,0);
+  ctrls.forEach(o=>o.ray.visible = false);
+}
+function endNight(){
+  state.phase = 'shop'; state.money += state.earned; state.night++;
+  persist();
+  hideBar(); showShop(); refreshShop();
+  rig.position.set(SHOP_X, 0, 0); rig.rotation.set(0,0,0);
+  ctrls.forEach(o=>{ if (o.grab){ o.grab = null; } if (o.heldProp){ dropProp(o); } });
+}
+
+function updateVelocities(dt){
+  ctrls.forEach(o=>{
+    o.obj.getWorldPosition(tmpA);
+    o.velVec.copy(tmpA).sub(o.prev).divideScalar(Math.max(dt,0.001));
+    o.vel = o.vel*0.5 + o.velVec.length()*0.5;
+    o.prev.copy(tmpA);
+    o.cooldown -= dt;
+  });
+}
+
+function applyHit(g, zone, hitPoint, dirIn, speed, mult){
+  const d = g.userData, w = weapon();
+  const dmg = Math.min(speed, 8) * 8 * mult * dmgBonus() * zone.mult;
+  d.hp -= dmg; d.hitCooldown = 0.15;
+  d.parts.forEach(p=>p.material.emissive.setHex(0x661111));
+  setTimeout(()=>d.parts.forEach(p=>p.material.emissive.setHex(0)), 110);
+  hurtFace(d); thud(0.15 + speed*0.05);
+  const dir = dirIn.clone().setY(0).normalize();
+  d.flinch.copy(dir); d.flinchT = 0.4; d.flinchZone = zone.name;
+  d.knock.addScaledVector(dir, Math.min(3.0, 0.5 + speed*0.3) / (0.8 + d.bulk*0.4));
+  addBruiseAndBlood(g, zone, hitPoint);
+  if (d.hp <= 0) startRagdoll(g, dir.multiplyScalar(2 + speed*0.4));
+}
+
+function updateGuests(dt){
+  state.spawnTimer -= dt;
+  if (state.toSpawn > 0 && state.spawnTimer <= 0){ makeGuest(); state.toSpawn--; state.spawnTimer = 3.5; }
+  for (let i = guests.length-1; i >= 0; i--){
+    const g = guests[i], d = g.userData;
+    d.hitCooldown -= dt;
+    d.hpBar.scale.x = Math.max(0.01, d.hp/d.maxHp); d.hpBar.position.x = -0.25*(1-d.hpBar.scale.x);
+    if (d.hpBar.visible){ d.hpBar.lookAt(headPos.x, g.position.y+2.2, headPos.z); d.barBg.lookAt(headPos.x, g.position.y+2.2, headPos.z); }
+
+    if (d.state === 'walk'){
+      // Gäste laufen zufällig in der Bar herum: Ziel anlaufen, kurz stehen, neues Ziel wählen
+      d.wanderT -= dt;
+      if (!d.wanderTarget || d.wanderT <= 0){
+        d.wanderTarget = new THREE.Vector3(-5.5 + Math.random()*11, 0, -11 + Math.random()*12);
+        d.wanderT = 3 + Math.random()*5; d.pauseT = Math.random() < 0.4 ? 1 + Math.random()*2 : 0;
+      }
+      tmpA.set(d.wanderTarget.x-g.position.x, 0, d.wanderTarget.z-g.position.z);
+      if (tmpA.length() < 0.4){ d.wanderT = 0; }
+      const dist = d.pauseT > 0 ? 0 : tmpA.length() + 2;
+      if (d.pauseT > 0) d.pauseT -= dt;
+      const targetYaw = tmpA.length() > 0.05 ? Math.atan2(tmpA.x, tmpA.z) : g.rotation.y;
+      let dy = targetYaw - g.rotation.y; while (dy > Math.PI) dy -= Math.PI*2; while (dy < -Math.PI) dy += Math.PI*2;
+      g.rotation.y += dy * Math.min(1, 6*dt);
+      let moving = false;
+      if (dist > 1.1){ tmpA.normalize().multiplyScalar(0.7*dt); g.position.add(tmpA); moving = true; }
+      g.position.addScaledVector(d.knock, dt*3); d.knock.multiplyScalar(Math.max(0, 1-4*dt));
+      pushOut(g.position, d.radius);
+      if (moving) d.walkPhase += dt*7;
+      // Gehzyklus: Beine schwingen gegengleich, Knie beugen beim Vorschwingen, Arme schwingen gegen die Beine,
+      // Becken und Oberkörper drehen leicht mit, der Körper hebt und senkt sich
+      d.idleT = (d.idleT || 0) + dt;
+      d.moveBlend += ((moving ? 1 : 0) - d.moveBlend) * Math.min(1, 6*dt);
+      const mb = d.moveBlend;
+      const sw = Math.sin(d.walkPhase), sw2 = Math.sin(d.walkPhase + Math.PI/2);
+      d.hpL.rotation.x = sw*0.6*mb;           d.hpR.rotation.x = -sw*0.6*mb;
+      d.knL.rotation.x = Math.max(0, -sw2)*0.9*mb + 0.04; d.knR.rotation.x = Math.max(0, sw2)*0.9*mb + 0.04;
+      d.shL.rotation.x = -sw*0.45*mb;         d.shR.rotation.x = sw*0.45*mb;
+      d.elL.rotation.x = -0.25 - Math.max(0, sw)*0.5*mb;  d.elR.rotation.x = -0.25 - Math.max(0, -sw)*0.5*mb;
+      d.hipsG.rotation.y = sw*0.12*mb;        d.chest.rotation.y = -sw*0.18*mb;
+      // Im Stehen: Atmen (Brust hebt sich), leichte Gewichtsverlagerung, Kopf schaut sich um
+      const breathe = Math.sin(d.idleT*1.8)*0.012;
+      d.chest.scale.set(1+breathe, 1+breathe*0.6, 1+breathe);
+      d.hipsG.rotation.z = Math.sin(d.idleT*0.7)*0.025*(1-mb);
+      d.headG.rotation.y = Math.sin(d.idleT*0.5 + d.walkPhase)*0.35*(1-mb);
+      g.position.y = Math.abs(Math.sin(d.walkPhase))*0.035*mb;
+      if (d.flinchT > 0){
+        d.flinchT -= dt;
+        const k = Math.max(0, d.flinchT/0.4), amt = Math.sin(k*Math.PI)*0.5;
+        const side = tmpB.set(d.flinch.x, 0, d.flinch.z).applyAxisAngle(UP, -g.rotation.y);
+        if (d.flinchZone === 'head'){ d.headG.rotation.x = side.z*amt; d.headG.rotation.z = -side.x*amt; }
+        else if (d.flinchZone === 'body'){ d.chest.rotation.x = side.z*amt*0.6; d.chest.rotation.z = -side.x*amt*0.6; }
+        else { d.hipsG.rotation.x = side.z*amt*0.4; }
+        if (d.flinchT <= 0){ d.headG.rotation.set(0,0,0); d.chest.rotation.set(0,0,0); d.hipsG.rotation.set(0,0,0); }
+      }
+      // Treffer durch Schläge: nur bei echter Schlagbewegung auf den Gast zu
+      if (d.hitCooldown <= 0){
+        const zones = guestZones(g), w = weapon();
+        // Treffer mit gehaltenem Gegenstand (Stuhl, Gitarre, Flasche, Schläger): Achse des Gegenstands prüfen
+        ctrls.forEach(o=>{
+          if (!o.heldProp || o.cooldown > 0 || o.vel < MIN_PUNCH_SPEED || d.state !== 'walk') return;
+          const pts = propHitZones(o.heldProp, g);
+          for (const z of zones){
+            for (const pt of pts){
+              if (pt.distanceTo(z.c) < z.r + 0.08){
+                o.cooldown = 0.35; applyHit(g, z, pt.clone(), o.velVec, o.vel, o.heldProp.def.dmg); return;
+              }
+            }
+          }
+        });
+        ctrls.forEach(o=>{
+          if (o.heldProp || o.cooldown > 0 || o.vel < MIN_PUNCH_SPEED || d.state !== 'walk') return;
+          o.obj.getWorldPosition(tmpB); o.obj.getWorldQuaternion(tmpQ);
+          const tip = tmpB.clone().add(new THREE.Vector3(0,0,-w.reach).applyQuaternion(tmpQ));
+          for (const z of zones){
+            if (tip.distanceTo(z.c) < z.r + 0.06){
+              const toGuest = z.c.clone().sub(tmpB).normalize();
+              if (o.velVec.clone().normalize().dot(toGuest) > 0.25){ o.cooldown = 0.3; applyHit(g, z, tip.clone(), o.velVec, o.vel, w.dmg); break; }
+            }
+          }
+        });
+        // Tritt: Fuß trifft Körper oder Beine, starker Rückstoß
+        if (kickLeg && !kickHit && d.state === 'walk'){
+          for (const z of zones){
+            if (z.name !== 'head' && kickLeg.distanceTo(z.c) < z.r + 0.15){
+              kickHit = true;
+              camera.getWorldPosition(tmpC);
+              const dir = z.c.clone().sub(tmpC);
+              applyHit(g, z, kickLeg.clone(), dir, 5.0, 1.6);
+              d.knock.addScaledVector(dir.setY(0).normalize(), 3.5);
+              break;
+            }
+          }
+        }
+      }
+    } else if (d.state === 'down'){
+      updateRagdoll(g, dt);
+      // Greifen: Abzug nahe am liegenden Gast (nur wenn kein Gegenstand in der Hand ist)
+      ctrls.forEach(o=>{
+        if (o.grab || o.heldProp || !o.down) return;
+        o.obj.getWorldPosition(tmpB);
+        if (tmpB.distanceTo(g.position) < 1.0){ o.grab = g; d.state = 'held'; g.rotation.set(0,g.rotation.y,0); }
+      });
+    } else if (d.state === 'held'){
+      const o = ctrls.find(c=>c.grab === g);
+      if (o){
+        o.obj.getWorldPosition(tmpB); o.obj.getWorldQuaternion(tmpQ);
+        // Gast hängt an der Hand: Kragen in der Faust, Körper pendelt darunter
+        g.position.set(tmpB.x, tmpB.y - 1.15, tmpB.z);
+        g.rotation.set(0, g.rotation.y + dt*0.5, 0);
+        const sway = Math.sin(performance.now()*0.004)*0.15;
+        d.rag && d.rag.forEach(r=>{ r.v += (-4*r.a)*dt; r.a += r.v*dt; r.j.rotation[r.ax] = r.a*0.6 + sway*0.3; });
+        d.hipsG.rotation.x = 0.1;
+      }
+    } else if (d.state === 'thrown'){
+      d.vel.y -= 9.8*dt;
+      g.position.addScaledVector(d.vel, dt);
+      g.rotation.x += 5*dt; g.rotation.z += 2*dt; d.flyTime += dt;
+      d.rag && d.rag.forEach(r=>{ r.v += (-5*r.a)*dt; r.v *= Math.max(0, 1-1.5*dt); r.a += r.v*dt; r.j.rotation[r.ax] = r.a; });
+      if (g.position.y < 0.2 && d.flyTime > 0.2){ g.position.y = 0.2; d.vel.y = Math.abs(d.vel.y)*0.2; d.vel.x *= 0.92; d.vel.z *= 0.92; }
+      if (g.position.x > 7.4 || d.flyTime > 3){
+        const ok = g.position.x > EXIT_X && g.position.z > -9 && g.position.z < 1;
+        state.earned += ok ? payPerGuest() : Math.floor(payPerGuest()/3);
+        state.thrownOut++;
+        barRoom.remove(g); guests.splice(i,1);
+      }
+    }
+  }
+}
+
+function releaseGrab(o){
+  if (o.heldProp){ dropProp(o); return; }
+  if (!o.grab) return;
+  const g = o.grab; o.grab = null;
+  g.userData.state = 'thrown';
+  g.position.y = Math.max(g.position.y, 0.5);
+  g.userData.vel.copy(o.velVec).multiplyScalar(1.5);
+  g.userData.vel.y = Math.max(g.userData.vel.y, 2);
+  g.userData.flyTime = 0;
+}
+
+// ---------- Bar und Upgrade-Raum als getrennte Gruppen ----------
+function showBar(){ barRoom.visible = true; }
+function hideBar(){ barRoom.visible = false; }
+
+const SHOP_X = 60;
+const shopRoom = new THREE.Group(); shopRoom.position.set(SHOP_X, 0, -3); scene.add(shopRoom);
+const shopFloor = new THREE.Mesh(new THREE.CircleGeometry(7,48), new THREE.MeshStandardMaterial({color:0x14121e, roughness:0.8})); shopFloor.rotation.x = -Math.PI/2; shopFloor.receiveShadow = true; shopRoom.add(shopFloor);
+const shopBack = new THREE.Mesh(new THREE.PlaneGeometry(10,4.6), new THREE.MeshStandardMaterial({color:0x0e0c18, roughness:1})); shopBack.position.set(0,2.3,-4); shopRoom.add(shopBack);
+shopRoom.add(new THREE.HemisphereLight(0xaabbff, 0x221133, 0.6));
+const shopLight = new THREE.PointLight(0xffcc88, 1.4, 16); shopLight.position.set(0,3,-1); shopRoom.add(shopLight);
+const shopLight2 = new THREE.PointLight(0x6688ff, 0.9, 12); shopLight2.position.set(0,2,-3); shopRoom.add(shopLight2);
+
+const TABS = [{id:'self',name:'Selbst'},{id:'weapons',name:'Waffen'},{id:'guests',name:'Gäste'},{id:'income',name:'Einkommen'}];
+const TREE = [
+  {id:'d1', tab:'self', name:'+Schaden I', cost:15, req:null, x:0, y:0},
+  {id:'d2', tab:'self', name:'+Schaden II', cost:90, req:'d1', x:-0.8, y:1},
+  {id:'d3', tab:'self', name:'+Schaden III', cost:420, req:'d2', x:-0.8, y:2},
+  {id:'s1', tab:'self', name:'Starke Arme', cost:130, req:'d1', x:0.8, y:1},
+  {id:'s2', tab:'self', name:'Boxer-Training', cost:520, req:'s1', x:0.8, y:2},
+  {id:'w1', tab:'weapons', name:'Baseballschläger', cost:60, req:'d1', x:0, y:0},
+  {id:'w2', tab:'weapons', name:'Eisenstange', cost:260, req:'w1', x:0, y:1},
+  {id:'w3', tab:'weapons', name:'Spitzhacke', cost:700, req:'w2', x:0, y:2},
+  {id:'w4', tab:'weapons', name:'Riesenhammer', cost:1600, req:'w3', x:0, y:3},
+  {id:'r1', tab:'weapons', name:'Wurfmesser', cost:150, req:'w1', x:-0.9, y:1},
+  {id:'r2', tab:'weapons', name:'Schnellwurf', cost:480, req:'r1', x:-0.9, y:2},
+  {id:'r3', tab:'weapons', name:'Steinschleuder', cost:650, req:'r1', x:-1.7, y:1.5},
+  {id:'r4', tab:'weapons', name:'Schleuder-Munition', cost:1100, req:'r3', x:-1.7, y:2.5},
+  {id:'g1', tab:'guests', name:'Mehr Gäste I', cost:40, req:'d1', x:0, y:0},
+  {id:'g2', tab:'guests', name:'Mehr Gäste II', cost:190, req:'g1', x:0, y:1},
+  {id:'g3', tab:'guests', name:'Mehr Gäste III', cost:720, req:'g2', x:0, y:2},
+  {id:'i1', tab:'income', name:'Trinkgeld I', cost:50, req:'d1', x:0, y:0},
+  {id:'i2', tab:'income', name:'Trinkgeld II', cost:230, req:'i1', x:-0.7, y:1},
+  {id:'i3', tab:'income', name:'Trinkgeld III', cost:820, req:'i2', x:-0.7, y:2},
+  {id:'i4', tab:'income', name:'VIP-Preise', cost:1200, req:'i3', x:-0.7, y:3}
+];
+let currentTab = 'self';
+const treeGroup = new THREE.Group(); treeGroup.position.set(0,0.9,-2.8); shopRoom.add(treeGroup);
+const nodeGeo = new THREE.SphereGeometry(0.16,20,20);
+const nodeMeshes = [];
+function makeLabel(w,h){
+  const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512*h/w);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c), transparent:true}));
+  m.userData.canvas = c; return m;
+}
+function setLabel(m, text, color, bg){
+  const c = m.userData.canvas, g = c.getContext('2d');
+  g.clearRect(0,0,c.width,c.height);
+  g.fillStyle = bg || 'rgba(10,8,16,0.75)'; g.fillRect(0,0,c.width,c.height);
+  g.fillStyle = color; g.font = 'bold 42px sans-serif'; g.textAlign = 'center';
+  const lines = text.split('\n');
+  const y0 = c.height/2 - (lines.length-1)*26 + 14;
+  lines.forEach((l,i)=>g.fillText(l, c.width/2, y0+i*52));
+  m.material.map.needsUpdate = true;
+}
+const tabMeshes = [];
+TABS.forEach((t,i)=>{ const m = makeLabel(0.8,0.3); m.position.set(-1.35+i*0.9,2.9,0); m.userData.tab = t.id; treeGroup.add(m); tabMeshes.push({tab:t, mesh:m}); });
+const tabGroups = {};
+TABS.forEach(t=>{ const grp = new THREE.Group(); treeGroup.add(grp); tabGroups[t.id] = grp; });
+TREE.forEach(n=>{
+  const grp = tabGroups[n.tab];
+  const parent = TREE.find(p=>p.id === n.req && p.tab === n.tab);
+  if (parent){
+    const a = new THREE.Vector3(parent.x,parent.y,0), b = new THREE.Vector3(n.x,n.y,0);
+    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,a.distanceTo(b),6), new THREE.MeshBasicMaterial({color:0x887755}));
+    line.position.copy(a).add(b).multiplyScalar(0.5); line.lookAt(b); line.rotateX(Math.PI/2); grp.add(line);
+  }
+  const mesh = new THREE.Mesh(nodeGeo, new THREE.MeshStandardMaterial({color:0x555555}));
+  mesh.position.set(n.x,n.y,0); mesh.userData.node = n;
+  const label = makeLabel(0.8,0.25); label.position.set(n.x, n.y-0.3, 0.02);
+  grp.add(mesh, label); nodeMeshes.push({node:n, mesh, label});
+});
+const startSign = new THREE.Mesh(new THREE.BoxGeometry(1.2,0.5,0.08), new THREE.MeshStandardMaterial({color:0x118833, emissive:0x0a5522}));
+startSign.position.set(2.4,0.3,0); treeGroup.add(startSign);
+const startLabel = makeLabel(1.1,0.42); startLabel.position.set(2.4,0.3,0.05); treeGroup.add(startLabel);
+const hud = makeLabel(1.4,0.5); hud.position.set(-2.4,0.3,0); treeGroup.add(hud);
+
+function isUnlocked(n){ return !n.req || !!state.owned[n.req]; }
+function refreshShop(){
+  TABS.forEach(t=>{ tabGroups[t.id].visible = (t.id === currentTab); });
+  tabMeshes.forEach(({tab,mesh})=>setLabel(mesh, tab.name, tab.id===currentTab?'#ffffff':'#aaaaaa', tab.id===currentTab?'#335599':'rgba(10,8,16,0.75)'));
+  nodeMeshes.forEach(({node,mesh,label})=>{
+    if (state.owned[node.id]){
+      mesh.material.color.setHex(0x33cc55); mesh.material.emissive.setHex(0x116622); setLabel(label, node.name+'\nGekauft', '#88ff99');
+    } else if (isUnlocked(node)){
+      const can = state.money >= node.cost;
+      mesh.material.color.setHex(can?0xffcc33:0xaa8833); mesh.material.emissive.setHex(can?0x885500:0x221100);
+      setLabel(label, node.name+'\n'+node.cost+' €', can?'#ffe28a':'#ccaa66');
+    } else {
+      mesh.material.color.setHex(0x444444); mesh.material.emissive.setHex(0x000000); setLabel(label, node.name+'\nGesperrt', '#888888');
+    }
+  });
+  setLabel(startLabel, 'START\nNacht '+state.night, '#ffffff', '#118833');
+  setLabel(hud, 'Geld: '+state.money+' €\nWaffe: '+weapon().name, '#ffffff');
+}
+function hideShop(){ shopRoom.visible = false; }
+function showShop(){ shopRoom.visible = true; }
+
+const raycaster = new THREE.Raycaster();
+let shopCooldown = 0;
+function shopClick(o, now){
+  if (now < shopCooldown) return;
+  const origin = o.obj.getWorldPosition(new THREE.Vector3());
+  const dir = new THREE.Vector3(0,0,-1).applyQuaternion(o.obj.getWorldQuaternion(new THREE.Quaternion()));
+  raycaster.set(origin, dir);
+  const visibleNodes = nodeMeshes.filter(n=>n.node.tab === currentTab).map(n=>n.mesh);
+  const hit = raycaster.intersectObjects([...visibleNodes, ...tabMeshes.map(t=>t.mesh), startSign], false)[0];
+  if (!hit) return;
+  shopCooldown = now + 350;
+  if (hit.object === startSign){ startNight(); return; }
+  if (hit.object.userData.tab){ currentTab = hit.object.userData.tab; refreshShop(); return; }
+  const n = hit.object.userData.node;
+  if (state.owned[n.id] || !isUnlocked(n) || state.money < n.cost) return;
+  state.money -= n.cost; state.owned[n.id] = true;
+  persist(); updateWeaponLook(); refreshShop();
+}
+
+// Nacht-Anzeige am Kopf
+const nightHud = makeLabel(1.0,0.35); nightHud.position.set(0,0.35,-1.2); camera.add(nightHud); nightHud.visible = false;
+
+// ---------- Hauptschleife ----------
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+  const dt = Math.min(clock.getDelta(), 0.05), now = performance.now();
+  updateMovement(dt);
+  updateVelocities(dt);
+  updateKickInput(dt);
+  camera.getWorldPosition(headPos);
+  // Hände: Finger schließen sich beim Abzug oder Greifen
+  ctrls.forEach(o=>{ setHandCurl(o.hand, (o.down || o.grab || o.heldProp) ? 1 : 0.25); });
+  updateProps(dt);
+  updateRanged(dt);
+  if (window.__updateNature) window.__updateNature(performance.now()/1000);
+  if (state.phase === 'shop'){
+    nightHud.visible = false;
+    ctrls.forEach(o=>{ o.ray.visible = true; if (o.down) shopClick(o, now); });
+  } else {
+    nightHud.visible = true;
+    ctrls.forEach(o=>o.ray.visible = false);
+    updateGuests(dt); updateBlood(dt);
+    setLabel(nightHud, 'Nacht '+state.night+'  Raus '+state.thrownOut+'/'+guestsPerNight()+'  +'+state.earned+' €', '#ffffff');
+    if (state.toSpawn === 0 && guests.length === 0) endNight();
+  }
+  updateBody(dt);
+  renderer.render(scene, camera);
+});
+addEventListener('resize', ()=>{ camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+// Start: im Upgrade-Raum, Bar ausgeblendet
+rig.position.set(SHOP_X, 0, 0);
+hideBar(); showShop();
+updateWeaponLook();
+refreshShop();
+</script>
+</body>
+</html>
