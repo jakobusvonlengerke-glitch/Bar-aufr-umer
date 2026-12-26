@@ -14,6 +14,8 @@ import { VRButton } from 'three/addons/webxr/VRButton.js';
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a0710);
 scene.fog = new THREE.Fog(0x0a0710, 9, 22);
+
+// Rig: bewegt sich per Stick. Kopf und Controller hängen als Kinder daran.
 const rig = new THREE.Group();
 scene.add(rig);
 const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.1, 100);
@@ -24,16 +26,28 @@ renderer.xr.enabled = true;
 document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
 
-const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), headPos = new THREE.Vector3();
+const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3(), headPos = new THREE.Vector3();
+const tmpQ = new THREE.Quaternion();
 
 // ---------- Spielstand ----------
-const save = JSON.parse(localStorage.getItem('tuersteher2') || '{}');
+const save = JSON.parse(localStorage.getItem('tuersteher3') || '{}');
 const state = {
   money: save.money || 0, night: save.night || 1, owned: save.owned || {},
   phase: 'shop', toSpawn: 0, spawnTimer: 0, thrownOut: 0, earned: 0
 };
-state.owned.w0 = true;
-function persist(){ localStorage.setItem('tuersteher2', JSON.stringify({money:state.money, night:state.night, owned:state.owned})); }
+function persist(){ localStorage.setItem('tuersteher3', JSON.stringify({money:state.money, night:state.night, owned:state.owned})); }
+
+// ---------- Spielfeld: Hindernisse (Tische, Tresen) als Kreise auf dem Boden ----------
+const obstacles = []; // {x, z, r}
+function addObstacle(x,z,r){ obstacles.push({x,z,r}); }
+function pushOut(pos, radius){
+  obstacles.forEach(o=>{
+    const dx = pos.x - o.x, dz = pos.z - o.z, d = Math.hypot(dx,dz), min = o.r + radius;
+    if (d < min && d > 0.0001){ pos.x = o.x + dx/d*min; pos.z = o.z + dz/d*min; }
+  });
+}
+// Tresen als Reihe kleiner Kreise
+for (let x=-1.5; x<=1.5; x+=0.35) addObstacle(x, -0.9, 0.45);
 
 // ---------- Controller, Arme, Körper ----------
 const skin = new THREE.MeshStandardMaterial({color:0xe0b090, roughness:0.8});
@@ -47,26 +61,30 @@ for (let i = 0; i < 2; i++){
   club.rotation.x = Math.PI/2; club.position.z = -0.28; club.visible = false; c.add(club);
   const ray = new THREE.Mesh(new THREE.CylinderGeometry(0.002,0.002,4), new THREE.MeshBasicMaterial({color:0x66ccff}));
   ray.rotation.x = Math.PI/2; ray.position.z = -2; ray.visible = false; c.add(ray);
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.05,1,10), shirtMat); rig.add(arm);
-  const o = {obj:c, fist, club, ray, arm, prev:new THREE.Vector3(), vel:0, throwVel:new THREE.Vector3(), grab:null, down:false, src:null, side:null};
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.05,1,10), shirtMat); scene.add(arm);
+  const o = {obj:c, fist, club, ray, arm, prev:new THREE.Vector3(), vel:0, velVec:new THREE.Vector3(), grab:null, down:false, src:null, side:null, cooldown:0};
   c.addEventListener('connected', e=>{ o.src = e.data; o.side = e.data.handedness; });
   c.addEventListener('selectstart', ()=>o.down = true);
-  c.addEventListener('selectend', ()=>{ o.down = false; releaseGrab(o); });
+  c.addEventListener('selectend', ()=>{ o.down = false; if (typeof releaseGrab === 'function') releaseGrab(o); });
   ctrls.push(o);
 }
 
-const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2,0.45,6,14), shirtMat); rig.add(torso);
-const hips = new THREE.Mesh(new THREE.CapsuleGeometry(0.17,0.25,6,12), new THREE.MeshStandardMaterial({color:0x1a1a2a})); rig.add(hips);
+// Dein Körper: wird in Weltkoordinaten direkt aus Kopf und Controllern berechnet,
+// damit er beim Laufen exakt unter dir bleibt (kein Nachziehen).
+const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19,0.42,6,14), shirtMat); scene.add(torso);
+const hips = new THREE.Mesh(new THREE.CapsuleGeometry(0.17,0.22,6,12), new THREE.MeshStandardMaterial({color:0x1a1a2a})); scene.add(hips);
 const shoulderL = new THREE.Vector3(), shoulderR = new THREE.Vector3();
 function updateBody(){
   camera.getWorldPosition(headPos);
-  const yaw = new THREE.Euler().setFromQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()), 'YXZ').y;
-  const back = new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw)).multiplyScalar(0.12);
-  torso.position.set(headPos.x+back.x, headPos.y-0.55, headPos.z+back.z); torso.rotation.y = yaw;
-  hips.position.set(headPos.x+back.x, headPos.y-1.0, headPos.z+back.z); hips.rotation.y = yaw;
-  const right = new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
-  shoulderL.copy(torso.position).addScaledVector(right,-0.26); shoulderL.y += 0.22;
-  shoulderR.copy(torso.position).addScaledVector(right,0.26); shoulderR.y += 0.22;
+  camera.getWorldQuaternion(tmpQ);
+  const yaw = new THREE.Euler().setFromQuaternion(tmpQ, 'YXZ').y;
+  const fwd = tmpA.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const back = tmpB.copy(fwd).multiplyScalar(-0.12);
+  torso.position.set(headPos.x+back.x, headPos.y-0.52, headPos.z+back.z); torso.rotation.set(0,yaw,0);
+  hips.position.set(headPos.x+back.x, headPos.y-0.95, headPos.z+back.z); hips.rotation.set(0,yaw,0);
+  const right = tmpC.set(Math.cos(yaw), 0, -Math.sin(yaw));
+  shoulderL.copy(torso.position).addScaledVector(right,-0.25); shoulderL.y += 0.2;
+  shoulderR.copy(torso.position).addScaledVector(right,0.25); shoulderR.y += 0.2;
   ctrls.forEach(o=>{
     const hand = o.obj.getWorldPosition(tmpA);
     const sh = (o.side === 'left') ? shoulderL : shoulderR;
@@ -77,7 +95,7 @@ function updateBody(){
   });
 }
 
-// ---------- Bewegung: linker Stick läuft, rechter Stick dreht ----------
+// ---------- Bewegung: linker Stick läuft, rechter Stick dreht in Schritten ----------
 let snapCooldown = 0;
 function updateMovement(dt){
   ctrls.forEach(o=>{
@@ -86,18 +104,32 @@ function updateMovement(dt){
     const x = ax[2] || 0, y = ax[3] || 0;
     if (o.side === 'left'){
       if (Math.abs(x) < 0.15 && Math.abs(y) < 0.15) return;
-      const dir = new THREE.Vector3(x,0,y).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+      camera.getWorldQuaternion(tmpQ);
+      const dir = new THREE.Vector3(x,0,y).applyQuaternion(tmpQ);
       dir.y = 0; dir.normalize().multiplyScalar(2.0*dt*Math.min(1, Math.hypot(x,y)));
       rig.position.add(dir);
-      rig.position.x = Math.max(-3.5, Math.min(3.5, rig.position.x));
-      rig.position.z = Math.max(-6.5, Math.min(1.5, rig.position.z));
+      // Kopfposition (nicht Rig) an Hindernissen und Wänden begrenzen
+      camera.getWorldPosition(tmpC);
+      const before = tmpC.clone();
+      tmpC.x = Math.max(-3.8, Math.min(3.8, tmpC.x));
+      tmpC.z = Math.max(-7.5, Math.min(2.5, tmpC.z));
+      pushOut(tmpC, 0.3);
+      rig.position.x += tmpC.x - before.x; rig.position.z += tmpC.z - before.z;
     } else if (o.side === 'right'){
       snapCooldown -= dt;
-      if (Math.abs(x) > 0.7 && snapCooldown <= 0){ rig.rotation.y -= Math.sign(x)*Math.PI/6; snapCooldown = 0.3; }
+      if (Math.abs(x) > 0.7 && snapCooldown <= 0){
+        // um die Kopfposition drehen, damit man nicht versetzt wird
+        camera.getWorldPosition(tmpC);
+        const a = -Math.sign(x)*Math.PI/6;
+        const px = tmpC.x - rig.position.x, pz = tmpC.z - rig.position.z;
+        rig.rotation.y += a;
+        const nx = px*Math.cos(a) + pz*Math.sin(a), nz = -px*Math.sin(a) + pz*Math.cos(a);
+        rig.position.x += px - nx; rig.position.z += pz - nz;
+        snapCooldown = 0.3;
+      }
     }
   });
 }
-
 // ---------- Raum: Bar mit Licht, Tischen, Deko ----------
 scene.add(new THREE.HemisphereLight(0xffddaa, 0x221122, 0.7));
 const woodDark = new THREE.MeshStandardMaterial({color:0x4a2c17, roughness:0.7});
@@ -128,6 +160,7 @@ function table(x,z){
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.55,0.05,20), woodLight); top.position.set(x,0.8,z);
   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.09,0.8,10), woodDark); leg.position.set(x,0.4,z);
   scene.add(top, leg);
+  addObstacle(x, z, 0.6); // Hitbox: Gäste und du laufen nicht hindurch
   for (let k=0;k<3;k++){
     const a = k*2.1+0.7;
     const chair = new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,0.05,12), woodDark); chair.position.set(x+Math.cos(a)*0.85,0.45,z+Math.sin(a)*0.85); scene.add(chair);
@@ -142,113 +175,289 @@ for (let i=0;i<9;i++){
   const b = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.06,0.3,8), new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(i/9,0.6,0.35), transparent:true, opacity:0.85}));
   b.position.set(0.85+i*0.3,1.6,-8.8); scene.add(b);
 }
-
 const DOOR = new THREE.Vector3(-2.5,0,-8.4);
 const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(1.1,2.2,0.1), new THREE.MeshStandardMaterial({color:0x221100})); doorMesh.position.set(DOOR.x,1.1,-8.9); scene.add(doorMesh);
 const exitSign = new THREE.Mesh(new THREE.BoxGeometry(0.1,2.2,1.4), new THREE.MeshStandardMaterial({color:0x113311, emissive:0x00aa33})); exitSign.position.set(4.9,1.1,-2); scene.add(exitSign);
-  // ---------- Waffen ----------
+
+// ---------- Musik: ruhige Akkorde und Melodie, erzeugt im Browser ----------
+let audioCtx = null, musicOn = false;
+function startMusic(){
+  if (musicOn) return;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const master = audioCtx.createGain(); master.gain.value = 0.12; master.connect(audioCtx.destination);
+    const chords = [[220,261.6,329.6],[174.6,220,261.6],[196,246.9,293.7],[164.8,207.7,246.9]];
+    const melody = [523.3,493.9,440,392,440,493.9,329.6,392];
+    let step = 0;
+    function tone(f, t, dur, type, vol){
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = type; o.frequency.value = f;
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+0.08); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t+dur+0.05);
+    }
+    function bar(){
+      const t = audioCtx.currentTime + 0.05;
+      chords[step%4].forEach(f=>tone(f,t,3.6,'sine',0.35));
+      for (let k=0;k<4;k++) tone(melody[(step*2+k)%melody.length], t+k*0.95, 1.6, 'triangle', 0.18);
+      step++;
+    }
+    bar(); setInterval(bar, 3800);
+    musicOn = true;
+  } catch(e){}
+}
+addEventListener('pointerdown', startMusic);
+ctrls.forEach(o=>o.obj.addEventListener('selectstart', startMusic));
+
+// Treffer-Geräusch
+function thud(vol){
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'square'; o.frequency.setValueAtTime(140,t); o.frequency.exponentialRampToValueAtTime(40,t+0.12);
+  g.gain.setValueAtTime(Math.min(0.5,vol),t); g.gain.exponentialRampToValueAtTime(0.001,t+0.15);
+  o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t+0.16);
+}
+
+// ---------- Waffen (nur Nahkampf) ----------
 const WEAPONS = [
-  {id:'w0', name:'Fäuste', dmg:14, reach:0.20, color:0xe0b090},
-  {id:'w1', name:'Baseballschläger', dmg:30, reach:0.32, color:0xb08850},
-  {id:'w2', name:'Eisenstange', dmg:55, reach:0.32, color:0x8899aa},
-  {id:'w3', name:'Riesenhammer', dmg:90, reach:0.42, color:0xcc4444}
+  {id:'w0', name:'Fäuste', dmg:1.0, reach:0.10, color:0xe0b090},
+  {id:'w1', name:'Baseballschläger', dmg:1.8, reach:0.40, color:0xb08850},
+  {id:'w2', name:'Eisenstange', dmg:2.6, reach:0.45, color:0x8899aa},
+  {id:'w3', name:'Spitzhacke', dmg:3.6, reach:0.45, color:0x667788},
+  {id:'w4', name:'Riesenhammer', dmg:5.0, reach:0.50, color:0xcc4444}
 ];
 function weapon(){ let w = WEAPONS[0]; WEAPONS.forEach(x=>{ if (state.owned[x.id]) w = x; }); return w; }
 function updateWeaponLook(){
   const w = weapon();
-  ctrls.forEach(o=>{ o.fist.visible = (w.id === 'w0'); o.club.visible = (w.id !== 'w0'); o.club.material.color.setHex(w.color); });
+  ctrls.forEach(o=>{ o.fist.visible = (w.id === 'w0'); o.club.visible = (w.id !== 'w0'); o.club.material.color.setHex(w.color); o.club.scale.z = 0.6 + w.reach; });
 }
 
-// ---------- Gäste ----------
+// Spielwerte aus den Upgrades
+function dmgBonus(){ return 1 + (state.owned.d1?0.25:0) + (state.owned.d2?0.35:0) + (state.owned.d3?0.5:0) + (state.owned.s1?0.2:0) + (state.owned.s2?0.3:0); }
+function guestsPerNight(){ return 2 + state.night + (state.owned.g1?2:0) + (state.owned.g2?3:0) + (state.owned.g3?4:0); }
+function payPerGuest(){ return Math.round((10 + state.night*2 + (state.owned.i1?8:0) + (state.owned.i2?14:0) + (state.owned.i3?24:0)) * (state.owned.i4?1.5:1)); }
+
+// ---------- Gäste mit Hitboxen ----------
 const guests = [];
 const skinTones = [0xf0cba8, 0xd9a577, 0xb07a52, 0x8a5a3a];
+const bloodGeo = new THREE.SphereGeometry(0.012,6,6);
+const bloodMat = new THREE.MeshBasicMaterial({color:0xaa0000});
+const bloodDrops = [];
+
+function mat(color){ return new THREE.MeshStandardMaterial({color, roughness:0.85}); }
 function makeGuest(){
   const g = new THREE.Group();
-  const tone = new THREE.MeshStandardMaterial({color:skinTones[Math.floor(Math.random()*skinTones.length)], roughness:0.8});
-  const shirt = new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(Math.random(),0.5,0.4), roughness:0.9});
-  const pants = new THREE.MeshStandardMaterial({color:0x222233, roughness:0.9});
-  const bulk = 0.9 + Math.random()*0.4 + state.night*0.02;
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22*bulk,0.4,6,14), shirt); body.position.y = 1.15; g.add(body);
-  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.09*bulk,0.5,4,8), pants); legL.position.set(-0.11,0.4,0); g.add(legL);
-  const legR = new THREE.Mesh(new THREE.CapsuleGeometry(0.09*bulk,0.5,4,8), pants); legR.position.set(0.11,0.4,0); g.add(legR);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17,18,18), tone); head.position.y = 1.78; g.add(head);
-  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.06,0.45,4,8), shirt); armL.position.set(-0.33*bulk,1.2,0); armL.rotation.z = 0.15; g.add(armL);
-  const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.06,0.45,4,8), shirt); armR.position.set(0.33*bulk,1.2,0); armR.rotation.z = -0.15; g.add(armR);
+  const toneHex = skinTones[Math.floor(Math.random()*skinTones.length)];
+  const tone = mat(toneHex), shirt = mat(new THREE.Color().setHSL(Math.random(),0.5,0.4).getHex()), pants = mat(0x222233);
+  const bulk = 0.9 + Math.random()*0.35 + state.night*0.015;
+
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22*bulk,0.4,6,14), shirt); body.position.y = 1.15;
+  const hipsG = new THREE.Group(); hipsG.position.y = 0.8;
+  const legL = new THREE.Group(), legR = new THREE.Group();
+  legL.position.set(-0.11,0.8,0); legR.position.set(0.11,0.8,0);
+  const legLM = new THREE.Mesh(new THREE.CapsuleGeometry(0.09*bulk,0.5,4,8), pants); legLM.position.y = -0.4; legL.add(legLM);
+  const legRM = new THREE.Mesh(new THREE.CapsuleGeometry(0.09*bulk,0.5,4,8), pants); legRM.position.y = -0.4; legR.add(legRM);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17,18,18), tone); head.position.y = 1.78;
+  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.06,0.45,4,8), shirt); armL.position.set(-0.33*bulk,1.2,0); armL.rotation.z = 0.15;
+  const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.06,0.45,4,8), shirt); armR.position.set(0.33*bulk,1.2,0); armR.rotation.z = -0.15;
+  g.add(body, legL, legR, head, armL, armR);
+
   const white = new THREE.MeshBasicMaterial({color:0xffffff}), black = new THREE.MeshBasicMaterial({color:0x111111});
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.035,10,10), white); eyeL.position.set(-0.065,1.81,0.14);
-  const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.035,10,10), white); eyeR.position.set(0.065,1.81,0.14);
-  const pupL = new THREE.Mesh(new THREE.SphereGeometry(0.017,8,8), black); pupL.position.set(-0.065,1.81,0.172);
-  const pupR = new THREE.Mesh(new THREE.SphereGeometry(0.017,8,8), black); pupR.position.set(0.065,1.81,0.172);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.025,0.06,8), tone); nose.position.set(0,1.76,0.17); nose.rotation.x = Math.PI/2;
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.018,0.01), black); mouth.position.set(0,1.70,0.16);
-  const browL = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.012,0.01), black); browL.position.set(-0.065,1.86,0.15); browL.rotation.z = 0.2;
-  const browR = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.012,0.01), black); browR.position.set(0.065,1.86,0.15); browR.rotation.z = -0.2;
-  g.add(eyeL,eyeR,pupL,pupR,nose,mouth,browL,browR);
+  const face = new THREE.Group(); face.position.set(0,1.78,0); g.add(face);
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.035,10,10), white); eyeL.position.set(-0.065,0.03,0.14);
+  const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.035,10,10), white); eyeR.position.set(0.065,0.03,0.14);
+  const pupL = new THREE.Mesh(new THREE.SphereGeometry(0.017,8,8), black); pupL.position.set(-0.065,0.03,0.172);
+  const pupR = new THREE.Mesh(new THREE.SphereGeometry(0.017,8,8), black); pupR.position.set(0.065,0.03,0.172);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.025,0.06,8), tone); nose.position.set(0,-0.02,0.17); nose.rotation.x = Math.PI/2;
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.018,0.01), black); mouth.position.set(0,-0.08,0.16);
+  const browL = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.012,0.01), black); browL.position.set(-0.065,0.08,0.15); browL.rotation.z = 0.2;
+  const browR = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.012,0.01), black); browR.position.set(0.065,0.08,0.15); browR.rotation.z = -0.2;
+  face.add(eyeL,eyeR,pupL,pupR,nose,mouth,browL,browR);
   if (Math.random() < 0.6){
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.18,16,10,0,Math.PI*2,0,Math.PI*0.5), new THREE.MeshStandardMaterial({color:[0x222222,0x6b4a2b,0xc9a24a,0x8a3a1a][Math.floor(Math.random()*4)]}));
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.18,16,10,0,Math.PI*2,0,Math.PI*0.5), mat([0x222222,0x6b4a2b,0xc9a24a,0x8a3a1a][Math.floor(Math.random()*4)]));
     hair.position.y = 1.80; g.add(hair);
   }
-  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(0.52,0.07), new THREE.MeshBasicMaterial({color:0x331111})); barBg.position.y = 2.1; g.add(barBg);
-  const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.05), new THREE.MeshBasicMaterial({color:0x33dd33})); bar.position.set(0,2.1,0.002); g.add(bar);
-  const hp = (60 + state.night*12) * bulk;
-  g.userData = {hp, maxHp:hp, state:'walk', bar, barBg, face:{mouth,browL,browR}, parts:[body,legL,legR,head,armL,armR], vel:new THREE.Vector3(), flyTime:0, hitCooldown:0, wobble:Math.random()*6};
+
+  // Blaue Flecken und Blut: flache Scheiben, anfangs unsichtbar
+  const bruises = [];
+  for (let k=0;k<6;k++){
+    const b = new THREE.Mesh(new THREE.CircleGeometry(0.05+Math.random()*0.03,12), new THREE.MeshBasicMaterial({color:k%2?0x4a2a6a:0x2a3a7a, transparent:true, opacity:0.0, depthWrite:false}));
+    b.visible = false; g.add(b); bruises.push(b);
+  }
+
+  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(0.52,0.07), new THREE.MeshBasicMaterial({color:0x331111})); barBg.position.y = 2.12; g.add(barBg);
+  const hpBar = new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.05), new THREE.MeshBasicMaterial({color:0x33dd33})); hpBar.position.set(0,2.12,0.002); g.add(hpBar);
+
+  const hp = (50 + state.night*10) * bulk;
+  g.userData = {
+    hp, maxHp:hp, state:'walk', bulk, hpBar, barBg, face:{mouth,browL,browR}, head, body, armL, armR, legL, legR, bruises, bruiseN:0,
+    parts:[body,legLM,legRM,head,armL,armR], vel:new THREE.Vector3(), flyTime:0, hitCooldown:0, walkPhase:Math.random()*6,
+    flinch:new THREE.Vector3(), flinchT:0, knock:new THREE.Vector3(), radius:0.3*bulk
+  };
   g.position.copy(DOOR);
   scene.add(g); guests.push(g);
 }
+
+// Hitbox-Zonen eines Gastes in Weltkoordinaten: Kopf, Körper, Beine (Kugeln)
+function guestZones(g){
+  const d = g.userData, p = g.position;
+  return [
+    {name:'head', c:new THREE.Vector3(p.x, p.y+1.78, p.z), r:0.2, mult:2.0},
+    {name:'body', c:new THREE.Vector3(p.x, p.y+1.15, p.z), r:0.3*d.bulk, mult:1.0},
+    {name:'legs', c:new THREE.Vector3(p.x, p.y+0.45, p.z), r:0.22*d.bulk, mult:0.6}
+  ];
+}
+
 function hurtFace(d){
   d.face.mouth.scale.set(0.6,3,1); d.face.browL.rotation.z = -0.4; d.face.browR.rotation.z = 0.4;
   setTimeout(()=>{ d.face.mouth.scale.set(1,1,1); d.face.browL.rotation.z = 0.2; d.face.browR.rotation.z = -0.2; }, 250);
 }
+
+function addBruiseAndBlood(g, zone, hitPoint){
+  const d = g.userData;
+  // Fleck an der Trefferstelle: in lokale Koordinaten des Gastes umrechnen
+  const local = g.worldToLocal(hitPoint.clone());
+  const b = d.bruises[d.bruiseN % d.bruises.length]; d.bruiseN++;
+  const dir = local.clone().sub(new THREE.Vector3(0, zone.c.y - g.position.y, 0)).normalize();
+  b.position.copy(new THREE.Vector3(0, zone.c.y - g.position.y, 0)).addScaledVector(dir, zone.r*0.98);
+  b.lookAt(b.position.clone().add(dir)); b.visible = true; b.material.opacity = Math.min(0.85, 0.35 + d.bruiseN*0.1);
+  // Blutspritzer als kleine Tropfen, die herunterfallen
+  if (d.hp < d.maxHp*0.75){
+    for (let k=0;k<6;k++){
+      const drop = new THREE.Mesh(bloodGeo, bloodMat);
+      drop.position.copy(hitPoint);
+      drop.userData.v = new THREE.Vector3((Math.random()-0.5)*1.5, Math.random()*1.5, (Math.random()-0.5)*1.5);
+      drop.userData.life = 0.9; scene.add(drop); bloodDrops.push(drop);
+    }
+  }
+}
+function updateBlood(dt){
+  for (let i=bloodDrops.length-1;i>=0;i--){
+    const b = bloodDrops[i]; b.userData.v.y -= 9*dt; b.position.addScaledVector(b.userData.v, dt); b.userData.life -= dt;
+    if (b.userData.life <= 0 || b.position.y < 0.01){ scene.remove(b); bloodDrops.splice(i,1); }
+  }
+}
+
 function releaseGrab(o){
   if (!o.grab) return;
   const g = o.grab; o.grab = null;
   g.userData.state = 'thrown';
-  g.userData.vel.copy(o.throwVel).multiplyScalar(1.6);
+  g.userData.vel.copy(o.velVec).multiplyScalar(1.5);
   g.userData.vel.y = Math.max(g.userData.vel.y, 2);
   g.userData.flyTime = 0;
 }
 
-// ---------- Spiellogik ----------
+// ---- Ende Block B. Block C folgt direkt dahinter. ----
+  // ---------- Gäste-Verhalten, Schlagphysik ----------
 const EXIT_X = 3.2;
-function guestsPerNight(){ return 2 + state.night + (state.owned.crowd1?2:0) + (state.owned.crowd2?3:0) + (state.owned.crowd3?4:0); }
-function payPerGuest(){ return 10 + state.night*2 + (state.owned.pay1?8:0) + (state.owned.pay2?14:0) + (state.owned.pay3?24:0); }
+const MIN_PUNCH_SPEED = 1.6; // Meter pro Sekunde, darunter zählt es nicht
+
 function startNight(){
   state.phase = 'night'; state.toSpawn = guestsPerNight(); state.spawnTimer = 1; state.thrownOut = 0; state.earned = 0;
-  hideShop(); ctrls.forEach(o=>o.ray.visible = false);
+  hideShop();
+  rig.position.set(0,0,0); rig.rotation.set(0,0,0);
+  ctrls.forEach(o=>o.ray.visible = false);
+  room.barVisible(true);
 }
 function endNight(){
   state.phase = 'shop'; state.money += state.earned; state.night++;
   persist(); refreshShop(); showShop();
-  rig.position.set(0,0,0); rig.rotation.set(0,0,0);
+  rig.position.set(SHOP_X, 0, 0); rig.rotation.set(0,0,0);
+  room.barVisible(false);
 }
+
+function updateVelocities(dt){
+  ctrls.forEach(o=>{
+    o.obj.getWorldPosition(tmpA);
+    o.velVec.copy(tmpA).sub(o.prev).divideScalar(Math.max(dt,0.001));
+    // glätten, damit kurze Ruckler keine Fehltreffer machen
+    o.vel = o.vel*0.5 + o.velVec.length()*0.5;
+    o.prev.copy(tmpA);
+    o.cooldown -= dt;
+  });
+}
+
+function applyHit(g, zone, o, hitPoint){
+  const d = g.userData, w = weapon();
+  const speed = o.velVec.length();
+  const dmg = Math.min(speed, 8) * 9 * w.dmg * dmgBonus() * zone.mult;
+  d.hp -= dmg;
+  o.cooldown = 0.3; d.hitCooldown = 0.12;
+  // Treffer-Feedback: rote Aufblitzen, Gesicht, Geräusch, Controller-Vibration
+  d.parts.forEach(p=>p.material.emissive.setHex(0x661111));
+  setTimeout(()=>d.parts.forEach(p=>p.material.emissive.setHex(0)), 110);
+  hurtFace(d);
+  thud(0.15 + speed*0.05);
+  if (o.src && o.src.gamepad && o.src.gamepad.hapticActuators && o.src.gamepad.hapticActuators[0]){ try{ o.src.gamepad.hapticActuators[0].pulse(Math.min(1,speed/5), 80); }catch(e){} }
+  // Zucken an der Trefferstelle: Kopf kippt, Körper kippt in Schlagrichtung
+  const dir = o.velVec.clone().setY(0).normalize();
+  d.flinch.copy(dir); d.flinchT = 0.35;
+  d.flinchZone = zone.name;
+  // Rückstoss
+  d.knock.addScaledVector(dir, Math.min(2.5, 0.4 + speed*0.25) / (0.8 + d.bulk*0.4));
+  addBruiseAndBlood(g, zone, hitPoint);
+  if (d.hp <= 0){
+    d.state = 'down'; d.hpBar.visible = d.barBg.visible = false;
+    g.rotation.set(-Math.PI/2, g.rotation.y, 0); g.position.y = 0.25;
+  }
+}
+
 function updateGuests(dt){
   state.spawnTimer -= dt;
   if (state.toSpawn > 0 && state.spawnTimer <= 0){ makeGuest(); state.toSpawn--; state.spawnTimer = 3.5; }
   for (let i = guests.length-1; i >= 0; i--){
     const g = guests[i], d = g.userData;
     d.hitCooldown -= dt;
-    d.bar.scale.x = Math.max(0.01, d.hp/d.maxHp); d.bar.position.x = -0.25*(1-d.bar.scale.x);
+    d.hpBar.scale.x = Math.max(0.01, d.hp/d.maxHp); d.hpBar.position.x = -0.25*(1-d.hpBar.scale.x);
+
     if (d.state === 'walk'){
-      d.wobble += dt*5;
+      // auf den Spieler zulaufen, bis auf 1 m Abstand
       tmpA.set(headPos.x-g.position.x, 0, headPos.z-g.position.z);
       const dist = tmpA.length();
-      g.rotation.y = Math.atan2(tmpA.x, tmpA.z);
-      if (dist > 1.1){ tmpA.normalize().multiplyScalar(0.7*dt); g.position.add(tmpA); g.position.y = Math.abs(Math.sin(d.wobble))*0.03; }
-      ctrls.forEach(o=>{
-        if (d.hitCooldown > 0) return;
-        const w = weapon();
-        o.obj.getWorldPosition(tmpB);
-        const center = g.position.clone(); center.y = 1.3;
-        if (tmpB.distanceTo(center) < 0.5 + w.reach && o.vel > 1.2){
-          d.hp -= o.vel * w.dmg * (state.owned.dmg1?1.3:1) * (state.owned.dmg2?1.5:1);
-          d.hitCooldown = 0.25;
-          d.parts.forEach(p=>p.material.emissive.setHex(0x661111));
-          setTimeout(()=>d.parts.forEach(p=>p.material.emissive.setHex(0)), 100);
-          hurtFace(d);
-          tmpA.set(g.position.x-headPos.x, 0, g.position.z-headPos.z).normalize().multiplyScalar(0.2); g.position.add(tmpA);
-          if (d.hp <= 0){ d.state = 'down'; g.rotation.set(-Math.PI/2, 0, 0); g.position.y = 0.25; d.bar.visible = d.barBg.visible = false; }
-        }
-      });
+      const targetYaw = Math.atan2(tmpA.x, tmpA.z);
+      g.rotation.y += (targetYaw - g.rotation.y) * Math.min(1, 6*dt);
+      let moving = false;
+      if (dist > 1.1){ tmpA.normalize().multiplyScalar(0.8*dt); g.position.add(tmpA); moving = true; }
+      // Rückstoss abklingen lassen
+      g.position.addScaledVector(d.knock, dt*3); d.knock.multiplyScalar(Math.max(0, 1-4*dt));
+      // Hindernisse: Tische und Tresen
+      pushOut(g.position, d.radius);
+      // Beine beim Laufen
+      if (moving){ d.walkPhase += dt*7; }
+      const sw = moving ? Math.sin(d.walkPhase)*0.6 : 0;
+      d.legL.rotation.x = sw; d.legR.rotation.x = -sw;
+      d.armL.rotation.x = -sw*0.5; d.armR.rotation.x = sw*0.5;
+      g.position.y = moving ? Math.abs(Math.sin(d.walkPhase))*0.03 : 0;
+      // Zucken: Kopf bzw. Oberkörper kippt kurz weg und federt zurück
+      if (d.flinchT > 0){
+        d.flinchT -= dt;
+        const k = Math.max(0, d.flinchT/0.35), amt = Math.sin(k*Math.PI)*0.5;
+        const side = tmpB.set(d.flinch.x, 0, d.flinch.z).applyAxisAngle(new THREE.Vector3(0,1,0), -g.rotation.y);
+        if (d.flinchZone === 'head'){ d.head.rotation.x = side.z*amt; d.head.rotation.z = -side.x*amt; }
+        else if (d.flinchZone === 'body'){ d.body.rotation.x = side.z*amt*0.6; d.body.rotation.z = -side.x*amt*0.6; }
+        else { d.legL.rotation.x += amt*0.5; d.legR.rotation.x -= amt*0.5; }
+        if (d.flinchT <= 0){ d.head.rotation.set(0,0,0); d.body.rotation.set(0,0,0); }
+      }
+      // Treffer prüfen: nur bei echter Schlagbewegung auf den Gast zu
+      if (d.hitCooldown <= 0){
+        const zones = guestZones(g);
+        ctrls.forEach(o=>{
+          if (o.cooldown > 0 || o.vel < MIN_PUNCH_SPEED) return;
+          const w = weapon();
+          o.obj.getWorldPosition(tmpB);
+          // Waffenspitze liegt vor der Hand
+          o.obj.getWorldQuaternion(tmpQ);
+          const tip = tmpB.clone().add(new THREE.Vector3(0,0,-w.reach).applyQuaternion(tmpQ));
+          for (const z of zones){
+            const hitPt = tip;
+            if (hitPt.distanceTo(z.c) < z.r + 0.06){
+              // Bewegung muss auf den Gast zeigen
+              const toGuest = z.c.clone().sub(tmpB).normalize();
+              if (o.velVec.clone().normalize().dot(toGuest) > 0.25){ applyHit(g, z, o, hitPt.clone()); break; }
+            }
+          }
+        });
+      }
     } else if (d.state === 'down'){
       ctrls.forEach(o=>{
         if (o.grab || !o.down) return;
@@ -260,7 +469,7 @@ function updateGuests(dt){
       if (o){ o.obj.getWorldPosition(g.position); g.position.y -= 0.3; }
     } else if (d.state === 'thrown'){
       d.vel.y -= 9.8*dt;
-      g.position.add(d.vel.clone().multiplyScalar(dt));
+      g.position.addScaledVector(d.vel, dt);
       g.rotation.x += 6*dt; d.flyTime += dt;
       if (g.position.y < 0.2 && d.flyTime > 0.2){ g.position.y = 0.2; d.vel.y = Math.abs(d.vel.y)*0.2; d.vel.x *= 0.92; d.vel.z *= 0.92; }
       if (g.position.x > 4.6 || d.flyTime > 3){
@@ -272,34 +481,47 @@ function updateGuests(dt){
     }
   }
 }
-function updateVelocities(dt){
-  ctrls.forEach(o=>{
-    o.obj.getWorldPosition(tmpA);
-    const v = tmpA.clone().sub(o.prev).divideScalar(Math.max(dt,0.001));
-    o.vel = v.length(); o.throwVel = v; o.prev.copy(tmpA);
-  });
-}
 
-// ---------- Upgrade-Baum ----------
-const TREE = [
-  {id:'w1', name:'Baseballschläger', cost:60, req:null, x:0, y:0},
-  {id:'w2', name:'Eisenstange', cost:250, req:'w1', x:0, y:1},
-  {id:'w3', name:'Riesenhammer', cost:900, req:'w2', x:0, y:2},
-  {id:'crowd1', name:'Mehr Gäste I', cost:40, req:null, x:-1.3, y:0},
-  {id:'crowd2', name:'Mehr Gäste II', cost:180, req:'crowd1', x:-1.3, y:1},
-  {id:'crowd3', name:'Mehr Gäste III', cost:700, req:'crowd2', x:-1.3, y:2},
-  {id:'pay1', name:'Trinkgeld I', cost:50, req:null, x:1.3, y:0},
-  {id:'pay2', name:'Trinkgeld II', cost:220, req:'pay1', x:1.3, y:1},
-  {id:'pay3', name:'Trinkgeld III', cost:800, req:'pay2', x:1.3, y:2},
-  {id:'dmg1', name:'Starke Arme', cost:120, req:'w1', x:0.65, y:1.5},
-  {id:'dmg2', name:'Boxer-Training', cost:500, req:'dmg1', x:0.65, y:2.5}
+// ---------- Raum-Steuerung: Bar ein/aus ----------
+const room = { barVisible(v){ barGroupObjs.forEach(o=>o.visible = v); } };
+const barGroupObjs = [];
+
+// ---------- Upgrade-Raum: eigener Bereich, weit weg von der Bar ----------
+const SHOP_X = 40;
+const shopRoom = new THREE.Group(); shopRoom.position.set(SHOP_X, 0, -3); scene.add(shopRoom);
+const shopFloor = new THREE.Mesh(new THREE.CircleGeometry(6,40), new THREE.MeshStandardMaterial({color:0x14121e, roughness:0.9})); shopFloor.rotation.x = -Math.PI/2; shopRoom.add(shopFloor);
+const shopBack = new THREE.Mesh(new THREE.PlaneGeometry(9,4.2), new THREE.MeshStandardMaterial({color:0x0e0c18, roughness:1})); shopBack.position.set(0,2.1,-3.5); shopRoom.add(shopBack);
+const shopLight = new THREE.PointLight(0xffcc88, 1.3, 14); shopLight.position.set(0,3,-1); shopRoom.add(shopLight);
+const shopLight2 = new THREE.PointLight(0x6688ff, 0.8, 10); shopLight2.position.set(0,2,-3); shopRoom.add(shopLight2);
+
+// Baum-Definition: Reiter, Punkte mit Preis, Vorgänger und Position
+const TABS = [
+  {id:'self', name:'Selbst'}, {id:'weapons', name:'Waffen'}, {id:'guests', name:'Gäste'}, {id:'income', name:'Einkommen'}
 ];
-const treeGroup = new THREE.Group();
-treeGroup.position.set(0, 0.9, -3.2);
-scene.add(treeGroup);
-const treeLight = new THREE.PointLight(0xffcc66, 1.0, 5); treeLight.position.set(0,2.0,-2.2); scene.add(treeLight);
+const TREE = [
+  // Startpunkt: ein einziger Kauf, hier geht alles ab
+  {id:'d1', tab:'self', name:'+Schaden I', cost:15, req:null, x:0, y:0},
+  {id:'d2', tab:'self', name:'+Schaden II', cost:90, req:'d1', x:-0.8, y:1},
+  {id:'d3', tab:'self', name:'+Schaden III', cost:420, req:'d2', x:-0.8, y:2},
+  {id:'s1', tab:'self', name:'Starke Arme', cost:130, req:'d1', x:0.8, y:1},
+  {id:'s2', tab:'self', name:'Boxer-Training', cost:520, req:'s1', x:0.8, y:2},
+  {id:'w1', tab:'weapons', name:'Baseballschläger', cost:60, req:'d1', x:0, y:0},
+  {id:'w2', tab:'weapons', name:'Eisenstange', cost:260, req:'w1', x:0, y:1},
+  {id:'w3', tab:'weapons', name:'Spitzhacke', cost:700, req:'w2', x:0, y:2},
+  {id:'w4', tab:'weapons', name:'Riesenhammer', cost:1600, req:'w3', x:0, y:3},
+  {id:'g1', tab:'guests', name:'Mehr Gäste I', cost:40, req:'d1', x:0, y:0},
+  {id:'g2', tab:'guests', name:'Mehr Gäste II', cost:190, req:'g1', x:0, y:1},
+  {id:'g3', tab:'guests', name:'Mehr Gäste III', cost:720, req:'g2', x:0, y:2},
+  {id:'i1', tab:'income', name:'Trinkgeld I', cost:50, req:'d1', x:0, y:0},
+  {id:'i2', tab:'income', name:'Trinkgeld II', cost:230, req:'i1', x:-0.7, y:1},
+  {id:'i3', tab:'income', name:'Trinkgeld III', cost:820, req:'i2', x:-0.7, y:2},
+  {id:'i4', tab:'income', name:'VIP-Preise', cost:1200, req:'i3', x:-0.7, y:3}
+];
+let currentTab = 'self';
+const treeGroup = new THREE.Group(); treeGroup.position.set(0, 0.9, -2.8); shopRoom.add(treeGroup);
+const nodeGeo = new THREE.SphereGeometry(0.16,20,20);
 const nodeMeshes = [];
-const nodeGeo = new THREE.SphereGeometry(0.17,20,20);
+
 function makeLabel(w,h){
   const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512*h/w);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c), transparent:true}));
@@ -315,28 +537,40 @@ function setLabel(m, text, color, bg){
   lines.forEach((l,i)=>g.fillText(l, c.width/2, y0+i*52));
   m.material.map.needsUpdate = true;
 }
-TREE.forEach(n=>{
-  if (!n.req) return;
-  const p = TREE.find(t=>t.id === n.req);
-  const a = new THREE.Vector3(p.x,p.y,0), b = new THREE.Vector3(n.x,n.y,0);
-  const line = new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,a.distanceTo(b),6), new THREE.MeshBasicMaterial({color:0x887755}));
-  line.position.copy(a).add(b).multiplyScalar(0.5); line.lookAt(b); line.rotateX(Math.PI/2);
-  treeGroup.add(line);
+
+// Reiter oben
+const tabMeshes = [];
+TABS.forEach((t,i)=>{
+  const m = makeLabel(0.8,0.3); m.position.set(-1.35+i*0.9, 2.9, 0); m.userData.tab = t.id;
+  treeGroup.add(m); tabMeshes.push({tab:t, mesh:m});
 });
+
+// Knoten und Linien: für jeden Reiter eigene Gruppe
+const tabGroups = {};
+TABS.forEach(t=>{ const grp = new THREE.Group(); treeGroup.add(grp); tabGroups[t.id] = grp; });
 TREE.forEach(n=>{
+  const grp = tabGroups[n.tab];
+  const parent = TREE.find(p=>p.id === n.req && p.tab === n.tab);
+  if (parent){
+    const a = new THREE.Vector3(parent.x,parent.y,0), b = new THREE.Vector3(n.x,n.y,0);
+    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,a.distanceTo(b),6), new THREE.MeshBasicMaterial({color:0x887755}));
+    line.position.copy(a).add(b).multiplyScalar(0.5); line.lookAt(b); line.rotateX(Math.PI/2); grp.add(line);
+  }
   const mesh = new THREE.Mesh(nodeGeo, new THREE.MeshStandardMaterial({color:0x555555}));
   mesh.position.set(n.x,n.y,0); mesh.userData.node = n;
-  const label = makeLabel(0.8,0.25); label.position.set(n.x, n.y-0.32, 0.02);
-  treeGroup.add(mesh, label);
-  nodeMeshes.push({node:n, mesh, label});
+  const label = makeLabel(0.8,0.25); label.position.set(n.x, n.y-0.3, 0.02);
+  grp.add(mesh, label); nodeMeshes.push({node:n, mesh, label});
 });
-const startSign = new THREE.Mesh(new THREE.BoxGeometry(1.1,0.45,0.08), new THREE.MeshStandardMaterial({color:0x118833, emissive:0x0a5522}));
-startSign.position.set(0,-0.65,0); treeGroup.add(startSign);
-const startLabel = makeLabel(1.0,0.4); startLabel.position.set(0,-0.65,0.05); treeGroup.add(startLabel);
-const hud = makeLabel(1.4,0.5); hud.position.set(0,2.7,-2.6); scene.add(hud);
+
+const startSign = new THREE.Mesh(new THREE.BoxGeometry(1.2,0.5,0.08), new THREE.MeshStandardMaterial({color:0x118833, emissive:0x0a5522}));
+startSign.position.set(2.4,0.3,0); treeGroup.add(startSign);
+const startLabel = makeLabel(1.1,0.42); startLabel.position.set(2.4,0.3,0.05); treeGroup.add(startLabel);
+const hud = makeLabel(1.4,0.5); hud.position.set(-2.4,0.3,0); treeGroup.add(hud);
 
 function isUnlocked(n){ return !n.req || !!state.owned[n.req]; }
 function refreshShop(){
+  TABS.forEach(t=>{ tabGroups[t.id].visible = (t.id === currentTab); });
+  tabMeshes.forEach(({tab,mesh})=>setLabel(mesh, tab.name, tab.id===currentTab?'#ffffff':'#aaaaaa', tab.id===currentTab?'#335599':'rgba(10,8,16,0.75)'));
   nodeMeshes.forEach(({node,mesh,label})=>{
     if (state.owned[node.id]){
       mesh.material.color.setHex(0x33cc55); mesh.material.emissive.setHex(0x116622);
@@ -353,8 +587,8 @@ function refreshShop(){
   setLabel(startLabel, 'START\nNacht '+state.night, '#ffffff', '#118833');
   setLabel(hud, 'Geld: '+state.money+' €\nWaffe: '+weapon().name, '#ffffff');
 }
-function hideShop(){ treeGroup.visible = false; treeLight.visible = false; }
-function showShop(){ treeGroup.visible = true; treeLight.visible = true; }
+function hideShop(){ shopRoom.visible = false; }
+function showShop(){ shopRoom.visible = true; }
 
 const raycaster = new THREE.Raycaster();
 let shopCooldown = 0;
@@ -363,15 +597,23 @@ function shopClick(o, now){
   const origin = o.obj.getWorldPosition(new THREE.Vector3());
   const dir = new THREE.Vector3(0,0,-1).applyQuaternion(o.obj.getWorldQuaternion(new THREE.Quaternion()));
   raycaster.set(origin, dir);
-  const hit = raycaster.intersectObjects([...nodeMeshes.map(n=>n.mesh), startSign], false)[0];
+  const visibleNodes = nodeMeshes.filter(n=>n.node.tab === currentTab).map(n=>n.mesh);
+  const hit = raycaster.intersectObjects([...visibleNodes, ...tabMeshes.map(t=>t.mesh), startSign], false)[0];
   if (!hit) return;
-  shopCooldown = now + 400;
+  shopCooldown = now + 350;
   if (hit.object === startSign){ startNight(); return; }
+  if (hit.object.userData.tab){ currentTab = hit.object.userData.tab; refreshShop(); return; }
   const n = hit.object.userData.node;
   if (state.owned[n.id] || !isUnlocked(n) || state.money < n.cost) return;
   state.money -= n.cost; state.owned[n.id] = true;
   persist(); updateWeaponLook(); refreshShop();
 }
+
+// Die Bar-Objekte (Lichter, Tische usw.) werden beim Wechsel in den Upgrade-Raum ausgeblendet
+scene.children.slice().forEach(c=>{ if (c !== rig && c !== shopRoom && c !== torso && c !== hips && !ctrls.some(o=>o.arm===c)) barGroupObjs.push(c); });
+
+// Spiel-HUD während der Nacht, hängt am Rig
+const nightHud = makeLabel(1.0,0.35); nightHud.position.set(0,0.35,-1.2); camera.add(nightHud); nightHud.visible = false;
 
 // ---------- Hauptschleife ----------
 const clock = new THREE.Clock();
@@ -381,271 +623,27 @@ renderer.setAnimationLoop(()=>{
   updateVelocities(dt);
   camera.getWorldPosition(headPos);
   if (state.phase === 'shop'){
+    nightHud.visible = false;
     ctrls.forEach(o=>{ o.ray.visible = true; if (o.down) shopClick(o, now); });
   } else {
-    updateGuests(dt);
-    setLabel(hud, 'Nacht '+state.night+'\nRaus: '+state.thrownOut+'/'+guestsPerNight()+'   +'+state.earned+' €', '#ffffff');
+    nightHud.visible = true;
+    updateGuests(dt); updateBlood(dt);
+    setLabel(nightHud, 'Nacht '+state.night+'  Raus '+state.thrownOut+'/'+guestsPerNight()+'  +'+state.earned+' €', '#ffffff');
     if (state.toSpawn === 0 && guests.length === 0) endNight();
   }
   updateBody();
   renderer.render(scene, camera);
 });
 addEventListener('resize', ()=>{ camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+// Start: im Upgrade-Raum beginnen
+rig.position.set(SHOP_X, 0, 0);
+room.barVisible(false);
 updateWeaponLook();
 refreshShop();
 </script>
 </body>
 </html>
-
-// ---- Ende Block A. Direkt dahinter folgt Block B. ----
-// ---------- Waffen ----------
-const WEAPONS = [
-  {id:'w0', name:'Fäuste', dmg:14, reach:0.20, color:0xe0b090},
-  {id:'w1', name:'Baseballschläger', dmg:30, reach:0.32, color:0xb08850},
-  {id:'w2', name:'Eisenstange', dmg:55, reach:0.32, color:0x8899aa},
-  {id:'w3', name:'Riesenhammer', dmg:90, reach:0.42, color:0xcc4444}
-];
-function weapon(){ let w = WEAPONS[0]; WEAPONS.forEach(x=>{ if (state.owned[x.id]) w = x; }); return w; }
-function updateWeaponLook(){
-  const w = weapon();
-  ctrls.forEach(o=>{ o.fist.visible = (w.id === 'w0'); o.club.visible = (w.id !== 'w0'); o.club.material.color.setHex(w.color); });
-}
-
-// ---------- Gäste ----------
-const guests = [];
-const skinTones = [0xf0cba8, 0xd9a577, 0xb07a52, 0x8a5a3a];
-function makeGuest(){
-  const g = new THREE.Group();
-  const tone = new THREE.MeshStandardMaterial({color:skinTones[Math.floor(Math.random()*skinTones.length)], roughness:0.8});
-  const shirt = new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(Math.random(),0.5,0.4), roughness:0.9});
-  const pants = new THREE.MeshStandardMaterial({color:0x222233, roughness:0.9});
-  const bulk = 0.9 + Math.random()*0.4 + state.night*0.02;
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22*bulk,0.4,6,14), shirt); body.position.y = 1.15; g.add(body);
-  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.09*bulk,0.5,4,8), pants); legL.position.set(-0.11,0.4,0); g.add(legL);
-  const legR = new THREE.Mesh(new THREE.CapsuleGeometry(0.09*bulk,0.5,4,8), pants); legR.position.set(0.11,0.4,0); g.add(legR);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17,18,18), tone); head.position.y = 1.78; g.add(head);
-  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.06,0.45,4,8), shirt); armL.position.set(-0.33*bulk,1.2,0); armL.rotation.z = 0.15; g.add(armL);
-  const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.06,0.45,4,8), shirt); armR.position.set(0.33*bulk,1.2,0); armR.rotation.z = -0.15; g.add(armR);
-  const white = new THREE.MeshBasicMaterial({color:0xffffff}), black = new THREE.MeshBasicMaterial({color:0x111111});
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.035,10,10), white); eyeL.position.set(-0.065,1.81,0.14);
-  const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.035,10,10), white); eyeR.position.set(0.065,1.81,0.14);
-  const pupL = new THREE.Mesh(new THREE.SphereGeometry(0.017,8,8), black); pupL.position.set(-0.065,1.81,0.172);
-  const pupR = new THREE.Mesh(new THREE.SphereGeometry(0.017,8,8), black); pupR.position.set(0.065,1.81,0.172);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.025,0.06,8), tone); nose.position.set(0,1.76,0.17); nose.rotation.x = Math.PI/2;
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.018,0.01), black); mouth.position.set(0,1.70,0.16);
-  const browL = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.012,0.01), black); browL.position.set(-0.065,1.86,0.15); browL.rotation.z = 0.2;
-  const browR = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.012,0.01), black); browR.position.set(0.065,1.86,0.15); browR.rotation.z = -0.2;
-  g.add(eyeL,eyeR,pupL,pupR,nose,mouth,browL,browR);
-  if (Math.random() < 0.6){
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.18,16,10,0,Math.PI*2,0,Math.PI*0.5), new THREE.MeshStandardMaterial({color:[0x222222,0x6b4a2b,0xc9a24a,0x8a3a1a][Math.floor(Math.random()*4)]}));
-    hair.position.y = 1.80; g.add(hair);
-  }
-  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(0.52,0.07), new THREE.MeshBasicMaterial({color:0x331111})); barBg.position.y = 2.1; g.add(barBg);
-  const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.05), new THREE.MeshBasicMaterial({color:0x33dd33})); bar.position.set(0,2.1,0.002); g.add(bar);
-  const hp = (60 + state.night*12) * bulk;
-  g.userData = {hp, maxHp:hp, state:'walk', bar, barBg, face:{mouth,browL,browR}, parts:[body,legL,legR,head,armL,armR], vel:new THREE.Vector3(), flyTime:0, hitCooldown:0, wobble:Math.random()*6};
-  g.position.copy(DOOR);
-  scene.add(g); guests.push(g);
-}
-function hurtFace(d){
-  d.face.mouth.scale.set(0.6,3,1); d.face.browL.rotation.z = -0.4; d.face.browR.rotation.z = 0.4;
-  setTimeout(()=>{ d.face.mouth.scale.set(1,1,1); d.face.browL.rotation.z = 0.2; d.face.browR.rotation.z = -0.2; }, 250);
-}
-function releaseGrab(o){
-  if (!o.grab) return;
-  const g = o.grab; o.grab = null;
-  g.userData.state = 'thrown';
-  g.userData.vel.copy(o.throwVel).multiplyScalar(1.6);
-  g.userData.vel.y = Math.max(g.userData.vel.y, 2);
-  g.userData.flyTime = 0;
-}
-
-// ---------- Spiellogik ----------
-const EXIT_X = 3.2;
-function guestsPerNight(){ return 2 + state.night + (state.owned.crowd1?2:0) + (state.owned.crowd2?3:0) + (state.owned.crowd3?4:0); }
-function payPerGuest(){ return 10 + state.night*2 + (state.owned.pay1?8:0) + (state.owned.pay2?14:0) + (state.owned.pay3?24:0); }
-function startNight(){
-  state.phase = 'night'; state.toSpawn = guestsPerNight(); state.spawnTimer = 1; state.thrownOut = 0; state.earned = 0;
-  hideShop(); ctrls.forEach(o=>o.ray.visible = false);
-}
-function endNight(){
-  state.phase = 'shop'; state.money += state.earned; state.night++;
-  persist(); refreshShop(); showShop();
-  rig.position.set(0,0,0); rig.rotation.set(0,0,0);
-}
-function updateGuests(dt){
-  state.spawnTimer -= dt;
-  if (state.toSpawn > 0 && state.spawnTimer <= 0){ makeGuest(); state.toSpawn--; state.spawnTimer = 3.5; }
-  for (let i = guests.length-1; i >= 0; i--){
-    const g = guests[i], d = g.userData;
-    d.hitCooldown -= dt;
-    d.bar.scale.x = Math.max(0.01, d.hp/d.maxHp); d.bar.position.x = -0.25*(1-d.bar.scale.x);
-    if (d.state === 'walk'){
-      d.wobble += dt*5;
-      tmpA.set(headPos.x-g.position.x, 0, headPos.z-g.position.z);
-      const dist = tmpA.length();
-      g.rotation.y = Math.atan2(tmpA.x, tmpA.z);
-      if (dist > 1.1){ tmpA.normalize().multiplyScalar(0.7*dt); g.position.add(tmpA); g.position.y = Math.abs(Math.sin(d.wobble))*0.03; }
-      ctrls.forEach(o=>{
-        if (d.hitCooldown > 0) return;
-        const w = weapon();
-        o.obj.getWorldPosition(tmpB);
-        const center = g.position.clone(); center.y = 1.3;
-        if (tmpB.distanceTo(center) < 0.5 + w.reach && o.vel > 1.2){
-          d.hp -= o.vel * w.dmg * (state.owned.dmg1?1.3:1) * (state.owned.dmg2?1.5:1);
-          d.hitCooldown = 0.25;
-          d.parts.forEach(p=>p.material.emissive.setHex(0x661111));
-          setTimeout(()=>d.parts.forEach(p=>p.material.emissive.setHex(0)), 100);
-          hurtFace(d);
-          tmpA.set(g.position.x-headPos.x, 0, g.position.z-headPos.z).normalize().multiplyScalar(0.2); g.position.add(tmpA);
-          if (d.hp <= 0){ d.state = 'down'; g.rotation.set(-Math.PI/2, 0, 0); g.position.y = 0.25; d.bar.visible = d.barBg.visible = false; }
-        }
-      });
-    } else if (d.state === 'down'){
-      ctrls.forEach(o=>{
-        if (o.grab || !o.down) return;
-        o.obj.getWorldPosition(tmpB);
-        if (tmpB.distanceTo(g.position) < 0.9){ o.grab = g; d.state = 'held'; }
-      });
-    } else if (d.state === 'held'){
-      const o = ctrls.find(c=>c.grab === g);
-      if (o){ o.obj.getWorldPosition(g.position); g.position.y -= 0.3; }
-    } else if (d.state === 'thrown'){
-      d.vel.y -= 9.8*dt;
-      g.position.add(d.vel.clone().multiplyScalar(dt));
-      g.rotation.x += 6*dt; d.flyTime += dt;
-      if (g.position.y < 0.2 && d.flyTime > 0.2){ g.position.y = 0.2; d.vel.y = Math.abs(d.vel.y)*0.2; d.vel.x *= 0.92; d.vel.z *= 0.92; }
-      if (g.position.x > 4.6 || d.flyTime > 3){
-        const ok = g.position.x > EXIT_X && g.position.z > -4 && g.position.z < 0;
-        state.earned += ok ? payPerGuest() : Math.floor(payPerGuest()/3);
-        state.thrownOut++;
-        scene.remove(g); guests.splice(i,1);
-      }
-    }
-  }
-}
-function updateVelocities(dt){
-  ctrls.forEach(o=>{
-    o.obj.getWorldPosition(tmpA);
-    const v = tmpA.clone().sub(o.prev).divideScalar(Math.max(dt,0.001));
-    o.vel = v.length(); o.throwVel = v; o.prev.copy(tmpA);
-  });
-}
-
-// ---------- Upgrade-Baum ----------
-const TREE = [
-  {id:'w1', name:'Baseballschläger', cost:60, req:null, x:0, y:0},
-  {id:'w2', name:'Eisenstange', cost:250, req:'w1', x:0, y:1},
-  {id:'w3', name:'Riesenhammer', cost:900, req:'w2', x:0, y:2},
-  {id:'crowd1', name:'Mehr Gäste I', cost:40, req:null, x:-1.3, y:0},
-  {id:'crowd2', name:'Mehr Gäste II', cost:180, req:'crowd1', x:-1.3, y:1},
-  {id:'crowd3', name:'Mehr Gäste III', cost:700, req:'crowd2', x:-1.3, y:2},
-  {id:'pay1', name:'Trinkgeld I', cost:50, req:null, x:1.3, y:0},
-  {id:'pay2', name:'Trinkgeld II', cost:220, req:'pay1', x:1.3, y:1},
-  {id:'pay3', name:'Trinkgeld III', cost:800, req:'pay2', x:1.3, y:2},
-  {id:'dmg1', name:'Starke Arme', cost:120, req:'w1', x:0.65, y:1.5},
-  {id:'dmg2', name:'Boxer-Training', cost:500, req:'dmg1', x:0.65, y:2.5}
-];
-const treeGroup = new THREE.Group();
-treeGroup.position.set(0, 0.9, -3.2);
-scene.add(treeGroup);
-const treeLight = new THREE.PointLight(0xffcc66, 1.0, 5); treeLight.position.set(0,2.0,-2.2); scene.add(treeLight);
-const nodeMeshes = [];
-const nodeGeo = new THREE.SphereGeometry(0.17,20,20);
-function makeLabel(w,h){
-  const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512*h/w);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c), transparent:true}));
-  m.userData.canvas = c; return m;
-}
-function setLabel(m, text, color, bg){
-  const c = m.userData.canvas, g = c.getContext('2d');
-  g.clearRect(0,0,c.width,c.height);
-  g.fillStyle = bg || 'rgba(10,8,16,0.75)'; g.fillRect(0,0,c.width,c.height);
-  g.fillStyle = color; g.font = 'bold 42px sans-serif'; g.textAlign = 'center';
-  const lines = text.split('\n');
-  const y0 = c.height/2 - (lines.length-1)*26 + 14;
-  lines.forEach((l,i)=>g.fillText(l, c.width/2, y0+i*52));
-  m.material.map.needsUpdate = true;
-}
-TREE.forEach(n=>{
-  if (!n.req) return;
-  const p = TREE.find(t=>t.id === n.req);
-  const a = new THREE.Vector3(p.x,p.y,0), b = new THREE.Vector3(n.x,n.y,0);
-  const line = new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,a.distanceTo(b),6), new THREE.MeshBasicMaterial({color:0x887755}));
-  line.position.copy(a).add(b).multiplyScalar(0.5); line.lookAt(b); line.rotateX(Math.PI/2);
-  treeGroup.add(line);
-});
-TREE.forEach(n=>{
-  const mesh = new THREE.Mesh(nodeGeo, new THREE.MeshStandardMaterial({color:0x555555}));
-  mesh.position.set(n.x,n.y,0); mesh.userData.node = n;
-  const label = makeLabel(0.8,0.25); label.position.set(n.x, n.y-0.32, 0.02);
-  treeGroup.add(mesh, label);
-  nodeMeshes.push({node:n, mesh, label});
-});
-const startSign = new THREE.Mesh(new THREE.BoxGeometry(1.1,0.45,0.08), new THREE.MeshStandardMaterial({color:0x118833, emissive:0x0a5522}));
-startSign.position.set(0,-0.65,0); treeGroup.add(startSign);
-const startLabel = makeLabel(1.0,0.4); startLabel.position.set(0,-0.65,0.05); treeGroup.add(startLabel);
-const hud = makeLabel(1.4,0.5); hud.position.set(0,2.7,-2.6); scene.add(hud);
-
-function isUnlocked(n){ return !n.req || !!state.owned[n.req]; }
-function refreshShop(){
-  nodeMeshes.forEach(({node,mesh,label})=>{
-    if (state.owned[node.id]){
-      mesh.material.color.setHex(0x33cc55); mesh.material.emissive.setHex(0x116622);
-      setLabel(label, node.name+'\nGekauft', '#88ff99');
-    } else if (isUnlocked(node)){
-      const can = state.money >= node.cost;
-      mesh.material.color.setHex(can?0xffcc33:0xaa8833); mesh.material.emissive.setHex(can?0x885500:0x221100);
-      setLabel(label, node.name+'\n'+node.cost+' €', can?'#ffe28a':'#ccaa66');
-    } else {
-      mesh.material.color.setHex(0x444444); mesh.material.emissive.setHex(0x000000);
-      setLabel(label, node.name+'\nGesperrt', '#888888');
-    }
-  });
-  setLabel(startLabel, 'START\nNacht '+state.night, '#ffffff', '#118833');
-  setLabel(hud, 'Geld: '+state.money+' €\nWaffe: '+weapon().name, '#ffffff');
-}
-function hideShop(){ treeGroup.visible = false; treeLight.visible = false; }
-function showShop(){ treeGroup.visible = true; treeLight.visible = true; }
-
-const raycaster = new THREE.Raycaster();
-let shopCooldown = 0;
-function shopClick(o, now){
-  if (now < shopCooldown) return;
-  const origin = o.obj.getWorldPosition(new THREE.Vector3());
-  const dir = new THREE.Vector3(0,0,-1).applyQuaternion(o.obj.getWorldQuaternion(new THREE.Quaternion()));
-  raycaster.set(origin, dir);
-  const hit = raycaster.intersectObjects([...nodeMeshes.map(n=>n.mesh), startSign], false)[0];
-  if (!hit) return;
-  shopCooldown = now + 400;
-  if (hit.object === startSign){ startNight(); return; }
-  const n = hit.object.userData.node;
-  if (state.owned[n.id] || !isUnlocked(n) || state.money < n.cost) return;
-  state.money -= n.cost; state.owned[n.id] = true;
-  persist(); updateWeaponLook(); refreshShop();
-}
-
-// ---------- Hauptschleife ----------
-const clock = new THREE.Clock();
-renderer.setAnimationLoop(()=>{
-  const dt = Math.min(clock.getDelta(), 0.05), now = performance.now();
-  updateMovement(dt);
-  updateVelocities(dt);
-  camera.getWorldPosition(headPos);
-  if (state.phase === 'shop'){
-    ctrls.forEach(o=>{ o.ray.visible = true; if (o.down) shopClick(o, now); });
-  } else {
-    updateGuests(dt);
-    setLabel(hud, 'Nacht '+state.night+'\nRaus: '+state.thrownOut+'/'+guestsPerNight()+'   +'+state.earned+' €', '#ffffff');
-    if (state.toSpawn === 0 && guests.length === 0) endNight();
-  }
-  updateBody();
-  renderer.render(scene, camera);
-});
-addEventListener('resize', ()=>{ camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-updateWeaponLook();
-refreshShop();
-</script>
-</body>
-</html>
-
+  
+// ---- Ende Block A. Block B und C folgen direkt dahinter. ----
+  
